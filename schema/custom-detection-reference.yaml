@@ -181,6 +181,19 @@ automated_actions: # Optional and GATED: these act on real assets when the rule 
     - network_message_id_column: NetworkMessageId
       recipient_column: RecipientEmailAddress
 
+# --- The analyst's record ------------------------------------------------------------------------
+
+metadata: # Optional. Kept beside the rule and never sent to Graph; the rules output carries it.
+  owner: Identity team # Who answers for the rule.
+  review_by: "2027-06-30" # Look at the rule again by this day. A plan after it warns. Quoted,
+  #   or yamldecode makes it a time (2027-06-30T00:00:00Z); either is read as its day.
+  licences: [Microsoft Defender for Endpoint P2] # What the rule needs data from.
+  false_positives: # What makes it fire on benign activity, and how to tell it apart.
+    - An administrator running the tool from a jump host during a change window.
+  references: # Where the behaviour and the logic are described.
+    - https://attack.mitre.org/techniques/T1003/001/
+  # Attributes of your organisation's own are allowed too.
+
 # --- Escape hatch --------------------------------------------------------------------------------
 
 extra_body: {} # Optional. Raw Graph shaped attributes merged over the generated body last,

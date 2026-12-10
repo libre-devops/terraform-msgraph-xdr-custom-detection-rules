@@ -42,6 +42,21 @@ DESC
   }
 }
 
+variable "as_of" {
+  description = <<DESC
+The day (YYYY-MM-DD, UTC) the plan judges dates on, instead of its own time: which exclusions are in
+force, and which rules are past their metadata.review_by. For tests, and to preview which
+exclusions will have lapsed by a date. Null uses plantimestamp().
+DESC
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.as_of == null || can(formatdate("YYYY", "${var.as_of}T00:00:00Z"))
+    error_message = "as_of must be a date such as 2027-03-31."
+  }
+}
+
 variable "baseline_enabled" {
   description = <<DESC
 Deploy the curated baseline detections shipped in this module's catalog/ directory (the same shape
@@ -105,6 +120,39 @@ DESC
     condition     = can({ for k, v in var.custom_rules : k => v })
     error_message = "custom_rules must be a map of rule objects keyed by rule id."
   }
+}
+
+variable "exclusions" {
+  description = <<DESC
+Exclusions authored in HCL, in the same shape as the entries of an exclusions_dir file: a list of
+{kind, values, rules, reason, expires, ticket (optional), columns (optional)}. See exclusions_dir.
+DESC
+  type        = any
+  default     = []
+
+  validation {
+    condition     = can([for e in var.exclusions : e])
+    error_message = "exclusions must be a list of exclusion objects."
+  }
+}
+
+variable "exclusions_dir" {
+  description = <<DESC
+Root directory of exclusion files: every *.yaml or *.yml under it holds an exclusions: list, each
+entry naming an entity kind (one of the entity_mappings groups, such as accounts or hosts), the
+values to leave out, the rules it applies to (each by its id or its file name, or ["*"] for every
+rule that maps that kind), a reason, and the day it expires (YYYY-MM-DD, UTC), with a ticket and
+the columns to narrow it to optional. Each exclusion in force becomes one line on the end of the
+query of every rule it applies to:
+
+  | where tolower(tostring(TargetAccountUpn)) !in (@"svc-backup@contoso.com")
+
+comparing each value, in any case, with every column the rule maps for that kind (or those of them
+columns names). An exclusion past its date is no longer applied from the next plan, which a check
+warns of. Follows schema/exclusions.schema.json; null reads no files.
+DESC
+  type        = string
+  default     = null
 }
 
 variable "hunting_api_version" {

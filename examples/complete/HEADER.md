@@ -17,6 +17,7 @@
 Every feature at once: the curated baseline with per rule overrides (a rule parked in disabled
 tuning mode, another retuned to a quieter schedule and severity), analyst authored YAML rules from
 `custom-detections/` including a doubly inert demonstration of the gated automated response
-actions, an HCL authored rule through `custom_rules`, and an `id_prefix` namespacing everything the
+actions, an HCL authored rule through `custom_rules`, an exclusion in `exclusions/` leaving the
+build servers out of one rule until its end date, and an `id_prefix` namespacing everything the
 call owns. Live applies stay alert free: the action carrying rule is disabled and unmatchable.
 Needs `CustomDetection.ReadWrite.All` on a Defender XDR tenant.

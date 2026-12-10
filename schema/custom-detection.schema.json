@@ -400,6 +400,47 @@
     "extra_body": {
       "type": "object",
       "description": "Raw Graph shaped attributes merged over the generated body last. Expert escape hatch."
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Optional. The analyst's record of the rule, kept beside it and never sent to Graph: who owns it, when to review it, what it needs, its known false positives and its references. The rules output carries it. Attributes of an organisation's own are allowed.",
+      "additionalProperties": true,
+      "properties": {
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The person or team who answers for the rule."
+        },
+        "review_by": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "The day (YYYY-MM-DD) to look at the rule again by. A plan after it warns (check rules_reviewed)."
+        },
+        "licences": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The licences or products the rule needs data from, such as Microsoft Defender for Endpoint P2."
+        },
+        "false_positives": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "What is known to make the rule fire on benign activity, and how to tell it apart."
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Where the behaviour and the rule's logic are described: documentation, write-ups, ATT&CK pages."
+        }
+      }
     }
   },
   "$defs": {

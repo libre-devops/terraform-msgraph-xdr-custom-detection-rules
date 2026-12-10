@@ -17,7 +17,8 @@
 Every feature at once: the curated baseline with per rule overrides (a rule parked in disabled
 tuning mode, another retuned to a quieter schedule and severity), analyst authored YAML rules from
 `custom-detections/` including a doubly inert demonstration of the gated automated response
-actions, an HCL authored rule through `custom_rules`, and an `id_prefix` namespacing everything the
+actions, an HCL authored rule through `custom_rules`, an exclusion in `exclusions/` leaving the
+build servers out of one rule until its end date, and an `id_prefix` namespacing everything the
 call owns. Live applies stay alert free: the action carrying rule is disabled and unmatchable.
 Needs `CustomDetection.ReadWrite.All` on a Defender XDR tenant.
 
@@ -33,6 +34,10 @@ module "detection_rules" {
   # and an id prefix namespacing everything this call owns.
   custom_detections_dir = "${path.module}/custom-detections"
   id_prefix             = "ldo-"
+
+  # Exclusions name rules by their own id or file name, before id_prefix; each has a reason and
+  # the last day it applies, after which the next plan stops applying it.
+  exclusions_dir = "${path.module}/exclusions"
 
   # The automated actions gate is a deliberate opt in; the only rule using it here is disabled and
   # matches nothing, so a live apply stays inert while proving the whole shape end to end.
@@ -77,7 +82,7 @@ module "detection_rules" {
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
 | <a name="requirement_msgraph"></a> [msgraph](#requirement\_msgraph) | >= 0.1.0, < 1.0.0 |
 
@@ -88,7 +93,7 @@ No providers.
 ## Modules
 
 | Name | Source | Version |
-|------|--------|---------|
+| ---- | ------ | ------- |
 | <a name="module_detection_rules"></a> [detection\_rules](#module\_detection\_rules) | ../.. | n/a |
 
 ## Resources
@@ -102,7 +107,7 @@ No inputs.
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_baseline_catalog_keys"></a> [baseline\_catalog\_keys](#output\_baseline\_catalog\_keys) | Every baseline rule id (the keys baseline\_overrides accepts). |
 | <a name="output_ids_zipmap"></a> [ids\_zipmap](#output\_ids\_zipmap) | Rule id to {name, id} for composition. |
 | <a name="output_mitre_coverage"></a> [mitre\_coverage](#output\_mitre\_coverage) | ATT&CK tactics and techniques mapped to the rules that cover them. |

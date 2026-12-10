@@ -1,0 +1,25 @@
+{
+  "id": "lateral-psexec",
+  "display_name": "Psexec",
+  "frequency": "PT1H",
+  "query": "DeviceProcessEvents\n| where FileName =~ \"psexec.exe\"\n| project Timestamp, ReportId, DeviceId, DeviceName, AccountName\n",
+  "alert": {
+    "severity": "high",
+    "mitre": [
+      {
+        "tactic": "LateralMovement",
+        "techniques": [
+          "T1021.002"
+        ]
+      }
+    ],
+    "entity_mappings": {
+      "hosts": [
+        {
+          "device_id_column": "DeviceId",
+          "name_column": "DeviceName"
+        }
+      ]
+    }
+  }
+}

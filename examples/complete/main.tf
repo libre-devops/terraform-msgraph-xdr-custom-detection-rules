@@ -7,6 +7,10 @@ module "detection_rules" {
   custom_detections_dir = "${path.module}/custom-detections"
   id_prefix             = "ldo-"
 
+  # Exclusions name rules by their own id or file name, before id_prefix; each has a reason and
+  # the last day it applies, after which the next plan stops applying it.
+  exclusions_dir = "${path.module}/exclusions"
+
   # The automated actions gate is a deliberate opt in; the only rule using it here is disabled and
   # matches nothing, so a live apply stays inert while proving the whole shape end to end.
   allow_automated_actions = true

@@ -3,6 +3,14 @@ output "baseline_catalog_keys" {
   value       = sort(local.baseline_ids)
 }
 
+output "exclusions" {
+  description = "Exclusions as this plan applies them: the line each tuned rule's query ends with, by rule id, and the exclusions past their date that are no longer applied."
+  value = {
+    applied = { for k, line in local.rule_exclusion_where : k => line if line != "" }
+    expired = local.exclusions_expired
+  }
+}
+
 output "ids" {
   description = "Map of rule id to the Graph detection rule id (client provided, so normally identical; kept as a map for composition symmetry with the estate)."
   value       = { for k, r in msgraph_resource.detection_rules : k => try(tostring(r.output.id), k) }
@@ -28,13 +36,14 @@ output "mitre_coverage" {
 }
 
 output "rules" {
-  description = "Metadata for every deployed rule: display name, category, source (baseline, custom_detections_dir, or custom_rules), the file it came from, status, schedule, severity, and its MITRE tactics and techniques."
+  description = "Metadata for every deployed rule: display name, category, source (baseline, custom_detections_dir, or custom_rules), the file it came from, status, schedule, severity, its MITRE tactics and techniques, and the analyst's own metadata block (owner, review_by and the rest), if it has one."
   value = {
     for k, r in local.rules : k => {
       category     = r.category
       display_name = try(tostring(r.raw.display_name), k)
       file         = r.file
       frequency    = try(upper(tostring(r.raw.frequency)), null)
+      metadata     = try(r.raw.metadata, null)
       severity     = try(lower(tostring(r.raw.alert.severity)), null)
       source       = r.source
       status       = try(lower(tostring(r.raw.status)), "enabled")

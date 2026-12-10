@@ -114,6 +114,61 @@ Two advisory checks warn without failing: a query that does not visibly return `
 `ReportId` (custom detections must output them; rename projections can hide them from the token
 scan), and a rule with no MITRE mapping (it would vanish from coverage reporting).
 
+## Exclusions with a reason and an end date
+
+Tuning a rule by editing its query loses why, who asked and when to look again in the diff. An
+exclusion keeps them beside the values it leaves out, in a file under `exclusions_dir` (or in the
+`exclusions` input), checked against `schema/exclusions.schema.json`:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/libre-devops/terraform-msgraph-xdr-custom-detection-rules/main/schema/exclusions.schema.json
+exclusions:
+  - kind: accounts                          # one of the entity_mappings groups
+    values: [svc-backup@contoso.com]
+    rules: [privileged-group-member-added]  # each by its id or file name, or ["*"]
+    reason: The backup service adds itself to Backup Operators each night.
+    expires: "2027-03-31"                   # the last day it applies (UTC)
+    ticket: CHG0012345                      # optional
+    columns: [TargetAccountUpn]             # optional: only these of the rule's mapped columns
+```
+
+Each value is compared, in any case, with every column the rule maps for that kind, or only those
+`columns` names: narrow an account to the column that means what you want to leave out, since
+leaving out the account a change was made to could hide an attacker adding it to a group. The
+exclusions in force on a rule become one `where` on the end of its query, which a continuous rule
+may use too, and the query is otherwise sent exactly as written:
+
+```text
+| where tolower(tostring(TargetAccountUpn)) !in (@"svc-backup@contoso.com")
+```
+
+The plan fails on an exclusion naming a rule there is not, or one that maps nothing of its kind,
+like any other problem. One past its date is not applied from the first plan after it, and the
+`exclusions_in_force` check warns of it, and of one within 30 days of it, so a lapse is a decision;
+run a plan on a schedule so a lapsed exclusion stops applying when it should. The `exclusions`
+output shows the line each tuned rule ends with, and `as_of` previews a later day.
+[libre-devops-helpers](https://github.com/libre-devops/ldo-cli) runs the same line against a rule's
+test cases offline (`ldo xdr detections test --exclusions`), so what is tested is what deploys: the
+two meet the same shared cases (`tests/fixtures/shared/detection-exclusions.json`).
+
+## The analyst's record of a rule
+
+A rule file may carry a `metadata` block that is never sent to Graph: its owner, when to review it,
+the licences it needs data from, its known false positives and its references, and attributes of
+your own. The `rules` output carries it, and the `rules_reviewed` check warns of a rule past its
+`review_by` date.
+
+```yaml
+metadata:
+  owner: Identity team
+  review_by: "2027-06-30"
+  licences: [Microsoft Defender for Identity]
+  false_positives:
+    - A helpdesk engineer adding a user to a group during a joiners ticket.
+  references:
+    - https://attack.mitre.org/techniques/T1098/
+```
+
 ## Built on the current API shape
 
 Microsoft is removing the legacy detection rule properties on **2026-10-01** (`isEnabled`,
@@ -214,14 +269,14 @@ ready for a coverage report or workbook; `rules_by_category` and `rules` expose 
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
 | <a name="requirement_msgraph"></a> [msgraph](#requirement\_msgraph) | >= 0.1.0, < 1.0.0 |
 
 ## Providers
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="provider_msgraph"></a> [msgraph](#provider\_msgraph) | >= 0.1.0, < 1.0.0 |
 | <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
 
@@ -232,7 +287,7 @@ No modules.
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [msgraph_resource.detection_rules](https://registry.terraform.io/providers/Microsoft/msgraph/latest/docs/resources/resource) | resource |
 | [msgraph_resource_action.validate_queries](https://registry.terraform.io/providers/Microsoft/msgraph/latest/docs/resources/resource_action) | resource |
 | [terraform_data.schema_guard](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
@@ -240,14 +295,17 @@ No modules.
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_allow_automated_actions"></a> [allow\_automated\_actions](#input\_allow\_automated\_actions) | Gate for automated response actions. Automated actions run against real assets when a rule fires<br/>(isolate a device, disable a user, quarantine a file, delete mail, and so on), so no rule from any<br/>source (baseline, YAML directory, or custom\_rules) may carry an automated\_actions block until this<br/>is explicitly set true. The plan fails, naming the offending files, when a rule declares actions<br/>while the gate is off. Turning the gate on is a deliberate, reviewed decision for the calling stack. | `bool` | `false` | no |
 | <a name="input_allowed_frequencies"></a> [allowed\_frequencies](#input\_allowed\_frequencies) | The ISO 8601 durations a rule's `frequency` may use. Defaults to the schedules Defender XDR custom<br/>detections support: every 1, 3, 12, or 24 hours (PT1H, PT3H, PT12H, PT24H, with P1D accepted as the<br/>24 hour spelling) plus PT0S for Continuous (near real time). Narrow this list to enforce an<br/>organisational floor (for example, forbid Continuous), or extend it if the service starts accepting<br/>new schedules before this module catches up. | `list(string)` | <pre>[<br/>  "PT0S",<br/>  "PT1H",<br/>  "PT3H",<br/>  "PT12H",<br/>  "PT24H",<br/>  "P1D"<br/>]</pre> | no |
 | <a name="input_api_version"></a> [api\_version](#input\_api\_version) | Microsoft Graph API version used for every detection rule call. Custom detection rules are<br/>currently beta only, so the default is beta; flip to v1.0 when Microsoft promotes the API. Never<br/>hardcoded so consumers are not pinned to this module's release cadence. | `string` | `"beta"` | no |
+| <a name="input_as_of"></a> [as\_of](#input\_as\_of) | The day (YYYY-MM-DD, UTC) the plan judges dates on, instead of its own time: which exclusions are in<br/>force, and which rules are past their metadata.review\_by. For tests, and to preview which<br/>exclusions will have lapsed by a date. Null uses plantimestamp(). | `string` | `null` | no |
 | <a name="input_baseline_enabled"></a> [baseline\_enabled](#input\_baseline\_enabled) | Deploy the curated baseline detections shipped in this module's catalog/ directory (the same shape<br/>as the policy module's baseline: calling the module gets a reviewed starter pack for free). Each<br/>baseline rule is a YAML file under catalog/<category>/ and can be tuned or dropped per rule through<br/>baseline\_overrides. Set false to deploy only your own rules. | `bool` | `true` | no |
 | <a name="input_baseline_overrides"></a> [baseline\_overrides](#input\_baseline\_overrides) | Per rule tuning of the baseline, keyed by the baseline rule id (the id field in the catalog YAML,<br/>which defaults to the file name; the baseline\_catalog\_keys output lists every key). Recognised<br/>attributes per entry, all optional:<br/><br/>- enabled (bool): false drops the rule entirely.<br/>- status (string): enabled or disabled, overriding the catalog value (deploy a rule in a disabled,<br/>  tuning-mode state without forking the catalog).<br/>- frequency (string): override the schedule (validated against allowed\_frequencies).<br/>- severity (string): override the alert severity.<br/>- device\_groups (list(string)): scope the rule to specific device groups.<br/><br/>Unknown keys, and keys that match no baseline rule, fail the plan. | `any` | `{}` | no |
 | <a name="input_custom_detections_dir"></a> [custom\_detections\_dir](#input\_custom\_detections\_dir) | Root directory of analyst authored detection rules, picked up per file: every *.yaml or *.yml under<br/><dir>/<category>/ becomes one custom detection rule, and the first level folder name is the rule's<br/>category (its logical grouping for humans and for the mitre\_coverage / rules\_by\_category outputs).<br/>Files directly in the root land in the "uncategorised" category. Each file follows the schema in<br/>schema/custom-detection.schema.json (every field is validated at plan time with the offending file<br/>named). Null deploys no directory rules. | `string` | `null` | no |
 | <a name="input_custom_rules"></a> [custom\_rules](#input\_custom\_rules) | Detection rules authored directly in HCL, keyed by rule id, using exactly the same schema as the<br/>YAML files (display\_name, query, frequency, alert {severity, mitre, entity\_mappings, ...},<br/>device\_groups, automated\_actions, extra\_body; a category attribute is also accepted since HCL rules<br/>have no folder to derive it from). YAML files are the analyst path; this input exists for rules<br/>that are generated or composed by the calling stack. Validated by the same engine as the files. | `any` | `{}` | no |
+| <a name="input_exclusions"></a> [exclusions](#input\_exclusions) | Exclusions authored in HCL, in the same shape as the entries of an exclusions\_dir file: a list of<br/>{kind, values, rules, reason, expires, ticket (optional), columns (optional)}. See exclusions\_dir. | `any` | `[]` | no |
+| <a name="input_exclusions_dir"></a> [exclusions\_dir](#input\_exclusions\_dir) | Root directory of exclusion files: every *.yaml or *.yml under it holds an exclusions: list, each<br/>entry naming an entity kind (one of the entity\_mappings groups, such as accounts or hosts), the<br/>values to leave out, the rules it applies to (each by its id or its file name, or ["*"] for every<br/>rule that maps that kind), a reason, and the day it expires (YYYY-MM-DD, UTC), with a ticket and<br/>the columns to narrow it to optional. Each exclusion in force becomes one line on the end of the<br/>query of every rule it applies to:<br/><br/>  \| where tolower(tostring(TargetAccountUpn)) !in (@"svc-backup@contoso.com")<br/><br/>comparing each value, in any case, with every column the rule maps for that kind (or those of them<br/>columns names). An exclusion past its date is no longer applied from the next plan, which a check<br/>warns of. Follows schema/exclusions.schema.json; null reads no files. | `string` | `null` | no |
 | <a name="input_hunting_api_version"></a> [hunting\_api\_version](#input\_hunting\_api\_version) | Microsoft Graph API version for the remote query validation calls (security/runHuntingQuery).<br/>Defaults to v1.0, where the hunting API is generally available; independent of api\_version because<br/>the detection rule API and the hunting API promote separately. | `string` | `"v1.0"` | no |
 | <a name="input_id_prefix"></a> [id\_prefix](#input\_id\_prefix) | Optional prefix prepended to every rule id (baseline and custom), namespacing the rules this module<br/>call owns, for example per environment or per stack ("soc-dev-"). The rule id is client provided on<br/>create and doubles as the Terraform key, so the prefix keeps parallel deployments from colliding.<br/>Null applies no prefix. | `string` | `null` | no |
 | <a name="input_remote_query_validation"></a> [remote\_query\_validation](#input\_remote\_query\_validation) | Run every rule's KQL against the tenant through the Graph runHuntingQuery action inside the<br/>Terraform graph, before the rule is created or updated. This proves tables and columns against the<br/>real advanced hunting schema server side (queries run verbatim by default; see<br/>remote\_validation\_append\_take), and the response schema (the query's output columns) is tracked in<br/>state. A query change replaces<br/>its validation action, so re-validation happens exactly when a query changes. The applying<br/>principal needs ThreatHunting.Read.All; set false to opt out (for example, a principal with only<br/>CustomDetection.ReadWrite.All). | `bool` | `true` | no |
@@ -260,12 +318,13 @@ No modules.
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_baseline_catalog_keys"></a> [baseline\_catalog\_keys](#output\_baseline\_catalog\_keys) | Every baseline rule id in this module's catalog (the keys baseline\_overrides accepts), whether or not the baseline is enabled. |
+| <a name="output_exclusions"></a> [exclusions](#output\_exclusions) | Exclusions as this plan applies them: the line each tuned rule's query ends with, by rule id, and the exclusions past their date that are no longer applied. |
 | <a name="output_ids"></a> [ids](#output\_ids) | Map of rule id to the Graph detection rule id (client provided, so normally identical; kept as a map for composition symmetry with the estate). |
 | <a name="output_ids_zipmap"></a> [ids\_zipmap](#output\_ids\_zipmap) | Map of rule id to {name, id} for easy composition, matching the estate wide zipmap convention. |
 | <a name="output_mitre_coverage"></a> [mitre\_coverage](#output\_mitre\_coverage) | ATT&CK coverage rolled up from the authored mitre blocks: tactics and techniques each map to the rule ids that cover them. Feeds the coverage report and workbooks. |
-| <a name="output_rules"></a> [rules](#output\_rules) | Metadata for every deployed rule: display name, category, source (baseline, custom\_detections\_dir, or custom\_rules), the file it came from, status, schedule, severity, and its MITRE tactics and techniques. |
+| <a name="output_rules"></a> [rules](#output\_rules) | Metadata for every deployed rule: display name, category, source (baseline, custom\_detections\_dir, or custom\_rules), the file it came from, status, schedule, severity, its MITRE tactics and techniques, and the analyst's own metadata block (owner, review\_by and the rest), if it has one. |
 | <a name="output_rules_by_category"></a> [rules\_by\_category](#output\_rules\_by\_category) | Rule ids grouped by category (the analyst facing logical separation: the first level folder for file rules, the category attribute or "custom" for HCL rules). |
 | <a name="output_rules_using_retired_actions"></a> [rules\_using\_retired\_actions](#output\_rules\_using\_retired\_actions) | Files of any rule still using an investigation response action Microsoft removes from the Graph security API on 2026-10-01 (initiate\_investigations, collect\_investigation\_packages). Empty is the healthy state; surface it in a calling stack to track the migration. checks.tf warns on the same list. |
 <!-- END_TF_DOCS -->

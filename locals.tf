@@ -15,7 +15,7 @@ locals {
   # ---- allowed shapes (snake_case, the authoring schema) ----------------------------------------
   alert_keys     = ["title", "description", "severity", "recommended_actions", "mitre", "custom_details", "entity_mappings"]
   mitre_keys     = ["tactic", "techniques"]
-  rule_top_keys  = ["id", "category", "display_name", "description", "status", "frequency", "query", "alert", "device_groups", "automated_actions", "extra_body"]
+  rule_top_keys  = ["id", "category", "display_name", "description", "status", "frequency", "query", "alert", "device_groups", "automated_actions", "extra_body", "metadata"]
   technique_keys = ["technique", "sub_techniques"]
 
   isolation_types = ["full", "selective"]
@@ -307,6 +307,23 @@ locals {
     if r.valid && try(contains(keys(r.raw), "frequency"), false) && !contains([for f in var.allowed_frequencies : upper(f)], try(upper(tostring(r.raw.frequency)), ""))
   ]
 
+  # metadata is the analyst's record of a rule (its owner, when to review it, what it needs, its
+  # known false positives and references). It is never sent to Graph; only its shape is checked.
+  v_metadata = flatten([
+    for k, r in local.rules : (
+      r.valid && try(contains(keys(r.raw), "metadata"), false) ? (
+        can(keys(r.raw.metadata)) ? concat(
+          try(contains(keys(r.raw.metadata), "review_by"), false) && !can(formatdate("YYYY", "${substr(try(tostring(r.raw.metadata.review_by), ""), 0, min(10, length(try(tostring(r.raw.metadata.review_by), ""))))}T00:00:00Z")) ? ["${r.file}: metadata.review_by must be a date such as 2027-03-31"] : [],
+          [
+            for lk in ["licences", "false_positives", "references"] :
+            "${r.file}: metadata.${lk} must be a list of strings"
+            if try(contains(keys(r.raw.metadata), lk), false) && !can([for item in r.raw.metadata[lk] : tostring(item)])
+          ],
+        ) : ["${r.file}: metadata must be a mapping"]
+      ) : []
+    )
+  ])
+
   v_query = [
     for k, r in local.rules :
     "${r.file}: query must be a non empty string of KQL"
@@ -571,7 +588,7 @@ locals {
     local.v_device_groups, local.v_alert, local.v_mitre, local.v_entity_mappings,
     local.v_mail_message_combo, local.v_asset_entity, local.v_custom_details_cap,
     local.v_dynamic_refs, local.v_nrt, local.v_actions_gate, local.v_automated_actions,
-    local.v_overrides,
+    local.v_overrides, local.v_metadata, local.v_exclusions,
   ))
 }
 
@@ -649,7 +666,7 @@ locals {
           displayName    = try(tostring(r.raw.display_name), k)
           description    = try(tostring(r.raw.description), null)
           status         = try(lower(tostring(r.raw.status)), "enabled")
-          queryCondition = { queryText = try(tostring(r.raw.query), "") }
+          queryCondition = { queryText = local.rule_query_text[k] }
           schedule       = { frequency = try(upper(tostring(r.raw.frequency)), "PT24H") }
           detectionAction = merge(
             {

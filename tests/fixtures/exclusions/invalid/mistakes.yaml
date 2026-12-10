@@ -1,0 +1,19 @@
+exclusions:
+  - kind: acounts
+    values: []
+    rules: ["*", simple-signin-rule]
+    reason: ""
+    expires: 2027-02-30
+    owner: me
+    columns: [Not A Column]
+  - kind: hosts
+    values: [jump01]
+    rules: [no-such-rule]
+    reason: The jump host.
+    expires: 2027-06-30
+  - kind: urls
+    values: [https://example.com]
+    rules: [simple-signin-rule]
+    reason: The rule maps no URL.
+    expires: 2027-06-30
+  - just a value

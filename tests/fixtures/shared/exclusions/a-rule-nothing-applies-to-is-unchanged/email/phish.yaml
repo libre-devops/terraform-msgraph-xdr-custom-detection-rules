@@ -1,0 +1,23 @@
+{
+  "display_name": "Phish",
+  "frequency": "PT1H",
+  "query": "EmailEvents\n| where ThreatTypes has \"Phish\"\n| project Timestamp, ReportId, NetworkMessageId, RecipientEmailAddress\n",
+  "alert": {
+    "severity": "high",
+    "mitre": [
+      {
+        "tactic": "InitialAccess",
+        "techniques": [
+          "T1566.001"
+        ]
+      }
+    ],
+    "entity_mappings": {
+      "mailboxes": [
+        {
+          "primary_address_column": "RecipientEmailAddress"
+        }
+      ]
+    }
+  }
+}

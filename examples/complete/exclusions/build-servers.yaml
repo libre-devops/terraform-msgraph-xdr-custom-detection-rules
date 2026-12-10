@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=../../../schema/exclusions.schema.json
+exclusions:
+  - kind: hosts
+    values: [build01.contoso.com, build02.contoso.com]
+    rules: [certutil-remote-download]
+    reason: The build agents fetch signed toolchain certificates with certutil as part of each build.
+    expires: "2027-12-31"
+    ticket: CHG0012345
+    columns: [DeviceName]

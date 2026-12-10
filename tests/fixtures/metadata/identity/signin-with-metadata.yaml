@@ -1,0 +1,31 @@
+display_name: Fixture sign-in rule with metadata
+description: Valid fixture exercising entity mappings, MITRE nesting and custom details.
+status: enabled
+frequency: PT1H
+query: |
+  AadSignInEventsBeta
+  | where ErrorCode == 0
+  | project Timestamp, ReportId, AccountUpn, IPAddress
+alert:
+  severity: low
+  mitre:
+    - tactic: InitialAccess
+      techniques:
+        - technique: T1078
+          sub_techniques: [T1078.004]
+  custom_details:
+    SourceIp: IPAddress
+  entity_mappings:
+    accounts:
+      - upn_column: AccountUpn
+    ips:
+      - address_column: IPAddress
+metadata:
+  owner: Identity team
+  review_by: "2027-06-30"
+  licences: [Microsoft Entra ID P1]
+  false_positives:
+    - A user signing in from a new device after a phone upgrade.
+  references:
+    - https://learn.microsoft.com/defender-xdr/advanced-hunting-aadsignineventsbeta-table
+  tuned_by: an attribute of the organisation's own

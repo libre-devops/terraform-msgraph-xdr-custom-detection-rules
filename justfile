@@ -67,6 +67,11 @@ scan:
     }
     Show-LdoFindingsSummary
 
+# Rewrite the tests pinning exclusions to the cases shared with libre-devops-helpers, after copying
+# a new tests/fixtures/shared/detection-exclusions.json from it (see Update-SharedFixtures.ps1).
+shared-fixtures:
+    ./Update-SharedFixtures.ps1
+
 # Run PSScriptAnalyzer over the repo's PowerShell scripts using the repo settings. Fails on Error.
 pwsh-analyze:
     #!/usr/bin/env pwsh

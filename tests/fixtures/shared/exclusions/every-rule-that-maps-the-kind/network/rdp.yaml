@@ -1,0 +1,24 @@
+{
+  "display_name": "Rdp",
+  "frequency": "PT1H",
+  "query": "DeviceNetworkEvents\n| where RemotePort == 3389\n| project Timestamp, ReportId, DeviceId, DeviceName",
+  "alert": {
+    "severity": "high",
+    "mitre": [
+      {
+        "tactic": "LateralMovement",
+        "techniques": [
+          "T1021.001"
+        ]
+      }
+    ],
+    "entity_mappings": {
+      "hosts": [
+        {
+          "device_id_column": "DeviceId",
+          "name_column": "DeviceName"
+        }
+      ]
+    }
+  }
+}

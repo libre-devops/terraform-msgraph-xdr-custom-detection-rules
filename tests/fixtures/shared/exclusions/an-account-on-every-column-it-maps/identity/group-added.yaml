@@ -1,0 +1,27 @@
+{
+  "display_name": "Group added",
+  "frequency": "PT1H",
+  "query": "IdentityDirectoryEvents\n| where ActionType == \"Group Membership changed\"\n| project Timestamp, ReportId, TargetAccountUpn, AccountName, AccountDomain\n",
+  "alert": {
+    "severity": "high",
+    "mitre": [
+      {
+        "tactic": "PrivilegeEscalation",
+        "techniques": [
+          "T1098"
+        ]
+      }
+    ],
+    "entity_mappings": {
+      "accounts": [
+        {
+          "upn_column": "TargetAccountUpn"
+        },
+        {
+          "name_column": "AccountName",
+          "nt_domain_column": "AccountDomain"
+        }
+      ]
+    }
+  }
+}

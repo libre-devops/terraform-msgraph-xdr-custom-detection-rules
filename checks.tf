@@ -46,3 +46,29 @@ check "retired_investigation_actions" {
     error_message = "These rules use an investigation response action Microsoft removes from the Graph security API on 2026-10-01 (initiate_investigations / collect_investigation_packages, retired with standalone AIR): ${join(", ", local.retired_action_rules)}. Move initiate_investigations to run_antivirus_scans (same device_id_column shape); the investigation package has no like-for-like replacement."
   }
 }
+
+# Advisory only: an exclusion past its expires date is no longer applied, from the first plan after
+# it, so the rules it tuned alert again on what it left out; one within 30 days of it soon will.
+# Warning rather than failing, since the rules deploy correctly either way: renew an exclusion with
+# a new date and reason, or delete it, so a lapse is a decision rather than a surprise.
+check "exclusions_in_force" {
+  assert {
+    # Muted while schema violations exist: the guard already fails that plan with the real errors.
+    condition     = length(local.schema_violations) > 0 || length(local.exclusions_expired) == 0
+    error_message = "These exclusions are past their expires date and are no longer applied: renew each with a new date and reason, or delete it: ${join(", ", local.exclusions_expired)}"
+  }
+
+  assert {
+    condition     = length(local.schema_violations) > 0 || length(local.exclusions_expiring) == 0
+    error_message = "These exclusions expire within 30 days, after which the next plan stops applying them: renew each, or let it lapse on purpose: ${join(", ", local.exclusions_expiring)}"
+  }
+}
+
+# Advisory only: a rule whose metadata.review_by has passed is due a look from its owner (is it
+# still needed, still firing on what it should, its false positives still the known ones).
+check "rules_reviewed" {
+  assert {
+    condition     = length(local.schema_violations) > 0 || length(local.rules_due_review) == 0
+    error_message = "These rules are past their metadata.review_by date: ${join(", ", local.rules_due_review)}"
+  }
+}
