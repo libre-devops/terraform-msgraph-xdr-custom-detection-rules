@@ -1,0 +1,6 @@
+exclusions:
+  - kind: accounts
+    values: [yes, 12]
+    rules: [simple-signin-rule]
+    reason: An account named yes is true to YAML, and 12 a number.
+    expires: 2027-06-30

@@ -39,9 +39,16 @@ locals {
         is_map  = can(keys(e.raw))
         has     = can(keys(e.raw)) ? keys(e.raw) : []
         kind    = try(tostring(e.raw.kind), "")
-        values  = try([for v in e.raw.values : tostring(v)], [])
-        rules   = try([for r in e.raw.rules : tostring(r)], [])
-        columns = try([for c in e.raw.columns : tostring(c)], [])
+        values  = try([for v in e.raw.values : v == null ? "" : tostring(v)], [])
+        rules   = try([for r in e.raw.rules : r == null ? "" : tostring(r)], [])
+        columns = try([for c in e.raw.columns : c == null ? "" : tostring(c)], [])
+        # Each list holding something that is not text: yamldecode reads an unquoted yes, no, on
+        # or off as true or false, and 12 as a number, and the text either would be turned into
+        # is not what was written.
+        not_text = [
+          for lk in ["values", "rules", "columns"] : lk
+          if !alltrue([for v in try(concat(e.raw[lk], []), []) : v == null || startswith(jsonencode(v), "\"")])
+        ]
         expires = try(tostring(e.raw.expires), "")
         day     = substr(try(tostring(e.raw.expires), ""), 0, min(10, length(try(tostring(e.raw.expires), ""))))
     })
@@ -52,13 +59,14 @@ locals {
       [for uk in setsubtract(e.has, local.exclusion_keys) : "${e.source}: unknown attribute ${uk} (allowed: ${join(", ", local.exclusion_keys)})"],
       [for rk in local.exclusion_required : "${e.source}: required attribute ${rk} is missing" if !contains(e.has, rk)],
       contains(e.has, "kind") && !contains(keys(local.entity_mapping_keys), e.kind) ? ["${e.source}: kind ${e.kind} is not an entity mapping group (allowed: ${join(", ", sort(keys(local.entity_mapping_keys)))})"] : [],
-      contains(e.has, "values") && (length(e.values) == 0 || anytrue([for v in e.values : trimspace(v) == "" || strcontains(v, "\n") || strcontains(v, "\r")])) ? ["${e.source}: values must be a non empty list of non empty values, each on one line"] : [],
-      contains(e.has, "rules") && (length(e.rules) == 0 || anytrue([for r in e.rules : trimspace(r) == ""])) ? ["${e.source}: rules must be a non empty list of rule ids or file names, or [\"*\"] for every rule"] : [],
+      [for lk in e.not_text : "${e.source}: ${lk} must be text: quote a number, and yes, no, on or off, which YAML reads as true or false"],
+      contains(e.has, "values") && !contains(e.not_text, "values") && (length(e.values) == 0 || anytrue([for v in e.values : trimspace(v) == "" || strcontains(v, "\n") || strcontains(v, "\r")])) ? ["${e.source}: values must be a non empty list of non empty values, each on one line"] : [],
+      contains(e.has, "rules") && !contains(e.not_text, "rules") && (length(e.rules) == 0 || anytrue([for r in e.rules : trimspace(r) == ""])) ? ["${e.source}: rules must be a non empty list of rule ids or file names, or [\"*\"] for every rule"] : [],
       contains(e.rules, "*") && length(e.rules) > 1 ? ["${e.source}: rules \"*\" means every rule: write it alone"] : [],
       contains(e.has, "reason") && trimspace(try(tostring(e.raw.reason), "")) == "" ? ["${e.source}: reason must be a non empty string"] : [],
       contains(e.has, "expires") && !(can(regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}(T00:00:00Z)?$", e.expires)) && can(formatdate("YYYY", "${e.day}T00:00:00Z"))) ? ["${e.source}: expires ${e.expires} must be a date such as 2027-03-31"] : [],
       contains(e.has, "ticket") && trimspace(try(tostring(e.raw.ticket), "")) == "" ? ["${e.source}: ticket must be a non empty string"] : [],
-      contains(e.has, "columns") && (length(e.columns) == 0 || anytrue([for c in e.columns : !can(regex("^[A-Za-z_][A-Za-z0-9_]*$", c))])) ? ["${e.source}: columns must be a non empty list of column names"] : [],
+      contains(e.has, "columns") && !contains(e.not_text, "columns") && (length(e.columns) == 0 || anytrue([for c in e.columns : !can(regex("^[A-Za-z_][A-Za-z0-9_]*$", c))])) ? ["${e.source}: columns must be a non empty list of column names"] : [],
     )
   ]
 
@@ -117,12 +125,21 @@ locals {
     if contains(local.exclusions_in_force, i) && timecmp(timeadd(local.as_of, "720h"), "${e.day}T00:00:00Z") >= 0
   ]
 
-  # Each rule's values to leave out, by column: lowercased, since the line compares in any case.
+  # Each exclusion's values as Kusto's tolower lowers them, which is what the line compares
+  # them with: each character on its own, and the dotted capital I (U+0130) kept, where lower()
+  # writes an i for it and the value would never match.
+  exclusion_values_lowered = [
+    for e in local.exclusions_read : [
+      for v in e.values : join("\u0130", [for part in split("\u0130", v) : lower(part)])
+    ]
+  ]
+
+  # Each rule's values to leave out, by column: lowered, since the line compares in any case.
   rule_excluded_values = {
     for k, r in local.rules : k => {
       for pair in flatten([
         for i in local.exclusions_in_force : [
-          for c in lookup(local.exclusion_targets[i], k, []) : { column = c, values = [for v in local.exclusions_read[i].values : lower(v)] }
+          for c in lookup(local.exclusion_targets[i], k, []) : { column = c, values = local.exclusion_values_lowered[i] }
         ]
       ]) : pair.column => pair.values...
     }

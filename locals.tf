@@ -504,12 +504,26 @@ locals {
     "SecurityAlert", "SecurityEvent", "SigninLogs",
   ]
 
+  # A query with each string it writes emptied, so that the words and the comment marker below
+  # are looked for in the query's own text and not in what it compares with: has "-join" is no
+  # join, and startswith "https://" no comment. Fenced strings first (``` or ~~~, which may run
+  # over lines), then verbatim ones (@"...", a quote doubled), then the others (a quote escaped).
+  kql_string = join("|", [
+    "```[\\s\\S]*?```", "~~~[\\s\\S]*?~~~",
+    "@\"(?:[^\"\\n]|\"\")*\"", "@'(?:[^'\\n]|'')*'",
+    "\"(?:[^\"\\\\\\n]|\\\\.)*\"", "'(?:[^'\\\\\\n]|\\\\.)*'",
+  ])
+  nrt_query_text = {
+    for k, r in local.rules : k => replace(try(tostring(r.raw.query), ""), "/${local.kql_string}/", "\"\"")
+    if r.valid && try(upper(tostring(r.raw.frequency)), "") == "PT0S"
+  }
+
   v_nrt = flatten([
     for k, r in local.rules : (
       r.valid && try(upper(tostring(r.raw.frequency)), "") == "PT0S" ? concat(
-        length(regexall("(?i)\\bjoin\\b|\\bunion\\b|externaldata", try(tostring(r.raw.query), ""))) > 0 ?
+        length(regexall("(?i)\\bjoin\\b|\\bunion\\b|externaldata", local.nrt_query_text[k])) > 0 ?
         ["${r.file}: Continuous (NRT) queries must not use join, union, or externaldata"] : [],
-        length(regexall("//", try(tostring(r.raw.query), ""))) > 0 ?
+        length(regexall("//", local.nrt_query_text[k])) > 0 ?
         ["${r.file}: Continuous (NRT) queries must not contain comment lines"] : [],
         contains(local.nrt_supported_tables, try(trimspace(split("|", tostring(r.raw.query))[0]), "")) ? [] :
         ["${r.file}: Continuous (NRT) supports a fixed table list, and '${try(trimspace(split("|", tostring(r.raw.query))[0]), "?")}' is not on it (see the docs; use an hourly schedule instead)"],

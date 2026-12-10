@@ -1,0 +1,20 @@
+display_name: PowerShell joins a download address
+description: A continuous rule whose strings hold the words and the marker a continuous query may not use.
+status: enabled
+frequency: PT0S
+query: |
+  DeviceProcessEvents
+  | where ProcessCommandLine has "-join" and ProcessCommandLine has 'union select'
+  | where ProcessCommandLine has "https://" or ProcessCommandLine has @"\\share\//tools ""externaldata"""
+  | where ProcessCommandLine !has "say \"join\" // twice"
+  | project Timestamp, ReportId, DeviceId, DeviceName
+alert:
+  severity: medium
+  mitre:
+    - tactic: Execution
+      techniques:
+        - technique: T1059
+          sub_techniques: [T1059.001]
+  entity_mappings:
+    hosts:
+      - device_id_column: DeviceId

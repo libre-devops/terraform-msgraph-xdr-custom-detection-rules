@@ -1,0 +1,19 @@
+display_name: A continuous rule that joins
+description: Refused for the join it uses after a string that names one.
+status: enabled
+frequency: PT0S
+query: |
+  DeviceProcessEvents
+  | where ProcessCommandLine has "-join"
+  | join kind=inner (DeviceNetworkEvents) on DeviceId
+  | project Timestamp, ReportId, DeviceId, DeviceName
+alert:
+  severity: medium
+  mitre:
+    - tactic: Execution
+      techniques:
+        - technique: T1059
+          sub_techniques: [T1059.001]
+  entity_mappings:
+    hosts:
+      - device_id_column: DeviceId

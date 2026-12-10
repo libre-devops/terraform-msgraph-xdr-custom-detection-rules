@@ -175,3 +175,43 @@ run "trailing_space_is_trimmed_first" {
     error_message = "The rule files written for the shared case trailing-space-is-trimmed-first should hold its rules: rewrite them with just shared-fixtures."
   }
 }
+
+run "letters_lowered_as_kusto_lowers_them" {
+  command = plan
+
+  variables {
+    custom_detections_dir = "tests/fixtures/shared/exclusions/letters-lowered-as-kusto-lowers-them"
+    exclusions            = jsondecode(file("tests/fixtures/shared/detection-exclusions.json")).cases[8].exclusions
+    as_of                 = jsondecode(file("tests/fixtures/shared/detection-exclusions.json")).cases[8].today
+  }
+
+  assert {
+    condition     = jsonencode({ for k, r in msgraph_resource.detection_rules : k => r.body.queryCondition.queryText }) == jsonencode(jsondecode(file("tests/fixtures/shared/detection-exclusions.json")).cases[8].queries)
+    error_message = "Each rule should deploy the query the shared case letters-lowered-as-kusto-lowers-them gives."
+  }
+
+  assert {
+    condition     = jsonencode(yamldecode(file("${var.custom_detections_dir}/endpoint/scripts.yaml"))) == jsonencode(jsondecode(file("tests/fixtures/shared/detection-exclusions.json")).cases[8].rules[0].rule)
+    error_message = "The rule files written for the shared case letters-lowered-as-kusto-lowers-them should hold its rules: rewrite them with just shared-fixtures."
+  }
+}
+
+run "values_in_order_of_code_point" {
+  command = plan
+
+  variables {
+    custom_detections_dir = "tests/fixtures/shared/exclusions/values-in-order-of-code-point"
+    exclusions            = jsondecode(file("tests/fixtures/shared/detection-exclusions.json")).cases[9].exclusions
+    as_of                 = jsondecode(file("tests/fixtures/shared/detection-exclusions.json")).cases[9].today
+  }
+
+  assert {
+    condition     = jsonencode({ for k, r in msgraph_resource.detection_rules : k => r.body.queryCondition.queryText }) == jsonencode(jsondecode(file("tests/fixtures/shared/detection-exclusions.json")).cases[9].queries)
+    error_message = "Each rule should deploy the query the shared case values-in-order-of-code-point gives."
+  }
+
+  assert {
+    condition     = jsonencode(yamldecode(file("${var.custom_detections_dir}/endpoint/scripts.yaml"))) == jsonencode(jsondecode(file("tests/fixtures/shared/detection-exclusions.json")).cases[9].rules[0].rule)
+    error_message = "The rule files written for the shared case values-in-order-of-code-point should hold its rules: rewrite them with just shared-fixtures."
+  }
+}

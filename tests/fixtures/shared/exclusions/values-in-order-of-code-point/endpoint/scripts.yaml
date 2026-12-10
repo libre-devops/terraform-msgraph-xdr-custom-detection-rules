@@ -1,0 +1,23 @@
+{
+  "display_name": "Scripts",
+  "frequency": "PT1H",
+  "query": "DeviceProcessEvents\n| project Timestamp, ReportId, DeviceId, DeviceName\n",
+  "alert": {
+    "severity": "low",
+    "mitre": [
+      {
+        "tactic": "Execution",
+        "techniques": [
+          "T1059"
+        ]
+      }
+    ],
+    "entity_mappings": {
+      "hosts": [
+        {
+          "name_column": "DeviceName"
+        }
+      ]
+    }
+  }
+}

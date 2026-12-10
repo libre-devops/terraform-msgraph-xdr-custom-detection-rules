@@ -1,0 +1,18 @@
+display_name: A continuous rule with a comment
+description: Refused for the comment it has after a string that holds the marker.
+status: enabled
+frequency: PT0S
+query: |
+  DeviceProcessEvents
+  | where ProcessCommandLine has "https://" // the download
+  | project Timestamp, ReportId, DeviceId, DeviceName
+alert:
+  severity: medium
+  mitre:
+    - tactic: Execution
+      techniques:
+        - technique: T1059
+          sub_techniques: [T1059.001]
+  entity_mappings:
+    hosts:
+      - device_id_column: DeviceId

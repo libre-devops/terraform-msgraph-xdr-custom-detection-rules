@@ -114,6 +114,62 @@ Two advisory checks warn without failing: a query that does not visibly return `
 `ReportId` (custom detections must output them; rename projections can hide them from the token
 scan), and a rule with no MITRE mapping (it would vanish from coverage reporting).
 
+## Exclusions with a reason and an end date
+
+Tuning a rule by editing its query loses why, who asked and when to look again in the diff. An
+exclusion keeps them beside the values it leaves out, in a file under `exclusions_dir` (or in the
+`exclusions` input), checked against `schema/exclusions.schema.json`:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/libre-devops/terraform-msgraph-xdr-custom-detection-rules/main/schema/exclusions.schema.json
+exclusions:
+  - kind: accounts                          # one of the entity_mappings groups
+    values: [svc-backup@contoso.com]
+    rules: [privileged-group-member-added]  # each by its id or file name, or ["*"]
+    reason: The backup service adds itself to Backup Operators each night.
+    expires: "2027-03-31"                   # the last day it applies (UTC)
+    ticket: CHG0012345                      # optional
+    columns: [TargetAccountUpn]             # optional: only these of the rule's mapped columns
+```
+
+Each value is compared, in any case, with every column the rule maps for that kind, or only those
+`columns` names: narrow an account to the column that means what you want to leave out, since
+leaving out the account a change was made to could hide an attacker adding it to a group. The
+exclusions in force on a rule become one `where` on the end of its query, which a continuous rule
+may use too, and the query is otherwise sent exactly as written. A value is text: quote a number,
+and `yes`, `no`, `on` or `off`, which YAML reads here as true or false, or the plan fails:
+
+```text
+| where tolower(tostring(TargetAccountUpn)) !in (@"svc-backup@contoso.com")
+```
+
+The plan fails on an exclusion naming a rule there is not, or one that maps nothing of its kind,
+like any other problem. One past its date is not applied from the first plan after it, and the
+`exclusions_in_force` check warns of it, and of one within 30 days of it, so a lapse is a decision;
+run a plan on a schedule so a lapsed exclusion stops applying when it should. The `exclusions`
+output shows the line each tuned rule ends with, and `as_of` previews a later day.
+[libre-devops-helpers](https://github.com/libre-devops/ldo-cli) runs the same line against a rule's
+test cases offline (`ldo xdr detections test --exclusions`), so what is tested is what deploys: the
+two meet the same shared cases (`tests/fixtures/shared/detection-exclusions.json`).
+
+## The analyst's record of a rule
+
+A rule file may carry a `metadata` block that is never sent to Graph: its owner, when to review it,
+the licences it needs data from, its known false positives and its references, and attributes of
+your own. The `rules` output carries it, and the `rules_reviewed` check warns of a rule past its
+`review_by` date.
+
+```yaml
+metadata:
+  owner: Identity team
+  review_by: "2027-06-30"
+  licences: [Microsoft Defender for Identity]
+  false_positives:
+    - A helpdesk engineer adding a user to a group during a joiners ticket.
+  references:
+    - https://attack.mitre.org/techniques/T1098/
+```
+
 ## Built on the current API shape
 
 Microsoft is removing the legacy detection rule properties on **2026-10-01** (`isEnabled`,

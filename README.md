@@ -136,7 +136,8 @@ Each value is compared, in any case, with every column the rule maps for that ki
 `columns` names: narrow an account to the column that means what you want to leave out, since
 leaving out the account a change was made to could hide an attacker adding it to a group. The
 exclusions in force on a rule become one `where` on the end of its query, which a continuous rule
-may use too, and the query is otherwise sent exactly as written:
+may use too, and the query is otherwise sent exactly as written. A value is text: quote a number,
+and `yes`, `no`, `on` or `off`, which YAML reads here as true or false, or the plan fails:
 
 ```text
 | where tolower(tostring(TargetAccountUpn)) !in (@"svc-backup@contoso.com")

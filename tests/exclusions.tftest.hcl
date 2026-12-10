@@ -87,6 +87,18 @@ run "no_exclusions_leave_the_query_alone" {
   }
 }
 
+run "values_yaml_reads_as_something_else_fail_the_plan" {
+  command = plan
+
+  variables {
+    custom_detections_dir = "tests/fixtures/valid"
+    exclusions_dir        = "tests/fixtures/exclusions/not-text"
+    as_of                 = "2027-01-15"
+  }
+
+  expect_failures = [terraform_data.schema_guard]
+}
+
 run "exclusion_mistakes_fail_the_plan" {
   command = plan
 
