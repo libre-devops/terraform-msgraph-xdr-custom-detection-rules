@@ -73,6 +73,10 @@ chunk.
   leaves first.
 - **Keeping one state?** Add about 20 rules for each apply.
 
+The plan warns when a state holds more than 30 rules. Set `rule_count_warning` to another number, or
+to `null` for no warning. It counts the rules in this state only, not what other applies have used of
+the limit. In `terraform test` a warning fails the run, so set it to `null` there for a large set.
+
 ## Detections as code, analyst first
 
 A detection engineer should review a detection the way a developer reviews code: one file, one

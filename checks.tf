@@ -72,3 +72,14 @@ check "rules_reviewed" {
     error_message = "These rules are past their metadata.review_by date: ${join(", ", local.rules_due_review)}"
   }
 }
+
+# Advisory only: Graph limits how often one application can call the detection rules API in an hour,
+# and an apply of 73 rules used it up and stopped part way. A plan cannot tell how much of the limit
+# is left, nor a check how many rules are about to change, so this goes by the size of the state.
+check "rules_per_state" {
+  assert {
+    # Muted while schema violations exist: the guard already fails that plan with the real errors.
+    condition     = length(local.schema_violations) > 0 || (var.rule_count_warning == null ? true : length(local.rules) <= var.rule_count_warning)
+    error_message = "This state holds ${length(local.rules)} rules, and this module advises at most ${coalesce(var.rule_count_warning, 0)}. Creating or changing a large set together can use up Microsoft Graph's hourly limit on the detection rules API (1,500 reads and 300 lists for each application), and the apply then stops part way. Split the rules into states of about 20, applied one at a time, or add about 20 for each apply: see the README. rule_count_warning changes the number, and null turns this off."
+  }
+}

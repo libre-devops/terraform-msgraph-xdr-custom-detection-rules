@@ -239,6 +239,22 @@ DESC
   default     = ["(?i)too many requests", "(?i)service unavailable", "(?i)internal server error", "(?i)timeout", "(?i)temporarily unavailable"]
 }
 
+variable "rule_count_warning" {
+  description = <<DESC
+Warn when one state holds more than this many rules, baseline included, since creating or changing a
+large set together can use up Microsoft Graph's hourly limit on the detection rules API. The default
+leaves room for a chunk of about 20 rules plus the baseline. Null turns the warning off, for example
+once a large set is deployed and only a few rules change at a time.
+DESC
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.rule_count_warning == null ? true : var.rule_count_warning >= 1
+    error_message = "rule_count_warning must be 1 or more, or null for no warning."
+  }
+}
+
 variable "timeouts" {
   description = <<DESC
 Operation timeouts for the detection rule resource. Deletion is EVENTUALLY CONSISTENT server side
