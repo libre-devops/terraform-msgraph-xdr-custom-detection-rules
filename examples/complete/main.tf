@@ -11,6 +11,10 @@ module "detection_rules" {
   # the last day it applies, after which the next plan stops applying it.
   exclusions_dir = "${path.module}/exclusions"
 
+  # Warn when this state holds more rules than this, before an apply of them all can use up Graph's
+  # hourly limit. Null turns it off, for example once a large set is deployed.
+  rule_count_warning = 30
+
   # The automated actions gate is a deliberate opt in; the only rule using it here is disabled and
   # matches nothing, so a live apply stays inert while proving the whole shape end to end.
   allow_automated_actions = true
