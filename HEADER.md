@@ -29,6 +29,50 @@ gate.
 
 ---
 
+## Deploy large sets in chunks of about 20 rules
+
+Microsoft Graph limits how often one application can call the detection rules API: 1,500 reads and
+300 lists an hour. Past that it refuses every call until the hour is up, and an apply stops part
+way. Creating, changing or deleting a rule takes about four reads, and a plan reads every rule in
+its state.
+
+So split a large set into chunks of about 20 rules, each with a state of its own. Here each chunk is
+a folder and a Terraform workspace of the same name:
+
+```
+custom-detections/
+  01/endpoint/...    20 rules
+  02/identity/...    20 rules
+  03/email/...       20 rules
+```
+
+```hcl
+module "detection_rules" {
+  source  = "libre-devops/xdr-custom-detection-rules/msgraph"
+  version = "~> 4.1"
+
+  custom_detections_dir = "${path.module}/custom-detections/${terraform.workspace}"
+  exclusions_dir        = "${path.module}/exclusions/${terraform.workspace}"
+  baseline_enabled      = terraform.workspace == "01"
+}
+```
+
+```sh
+for chunk in 01 02 03; do
+  terraform workspace select -or-create "$chunk" && terraform apply || break
+done
+```
+
+A plan then reads 20 rules instead of all of them, and an apply that stops holds up only its own
+chunk.
+
+- **Apply one chunk at a time.** Chunks that sign in as the same application share its hourly limit.
+- **Keep each exclusion in its rule's chunk.** The plan fails if an exclusion names a rule that is
+  not there.
+- **Leave a rule in its chunk.** Moving it deletes the rule and creates it again; apply the chunk it
+  leaves first.
+- **Keeping one state?** Add about 20 rules for each apply.
+
 ## Detections as code, analyst first
 
 A detection engineer should review a detection the way a developer reviews code: one file, one
@@ -201,15 +245,12 @@ tenant and is now encoded in the module rather than left for you to find:
   read path before declaring success. The rule resource carries a 30 minute delete timeout and
   transient error retries by default (`timeouts`, `retry_error_message_regex`); parallel deletes
   share one lag window.
-- **Calls are limited by the hour.** Graph allows each application 300 lists and 1,500 reads of
-  detection rules an hour, in each tenant. Past that it answers 429, "API calls quota exceeded!",
-  until the hour is up. The provider retries when that is ten minutes away or less, so an apply can
-  seem to hang, and fails with the 429 when it is longer. A plan reads each rule once; creating,
-  changing or deleting a rule reads it about four times. Keep large sets inside the limit:
-  - plan and apply as separate applications, since each has its own allowance;
-  - add or remove a few hundred rules at a time at most;
-  - try changes live on a handful of rules, and run the rest of the queries read only: hunting
-    queries do not count towards this limit.
+- **Calls are limited by the hour.** Past the limit Graph answers 429, "API calls quota exceeded!".
+  The provider retries when the hour is up within ten minutes, so an apply can seem to hang, and
+  fails with the 429 when it is longer. Besides
+  [splitting the rules into chunks](#deploy-large-sets-in-chunks-of-about-20-rules), plan and apply
+  as separate applications, since each has its own limit, and try changes live on a handful of
+  rules. Hunting queries do not count towards it.
 - **The list of rules lags.** Just after a create, the list can leave out rules that a read by id
   returns. To check what a run made or removed, read the rules by id, or wait a few minutes.
 - **Portability is a catalog quality bar.** Catalog rules only use hunting tables that resolve in
