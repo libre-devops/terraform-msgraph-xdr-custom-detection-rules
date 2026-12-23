@@ -188,6 +188,11 @@ tenant and is now encoded in the module rather than left for you to find:
   one ("Only one tactic is currently supported"). Authoring keeps the full list, the body sends
   only the first tactic, and the `rules` / `mitre_coverage` outputs report everything authored,
   ready to send in full the day the API accepts it.
+- **A technique must belong to its tactic.** Graph checks each technique against the rule's tactic
+  only when the rule is created, so the plan and the query check both pass, then the create fails:
+  400, "MITRE properties are invalid: Technique 'T1550' is not a valid parent technique under tactic
+  'CredentialAccess'". Give the technique a `mitre` entry of its own, under a tactic ATT&CK gives it.
+  Only the first entry is sent, so put the main tactic first.
 - **Mail message mappings have a mandatory column combination.** Network message id, recipient and
   sender must map together (a lesser pair 400s with "at least one mandatory field combination");
   the validator enforces it and subject is recommended.
@@ -196,6 +201,17 @@ tenant and is now encoded in the module rather than left for you to find:
   read path before declaring success. The rule resource carries a 30 minute delete timeout and
   transient error retries by default (`timeouts`, `retry_error_message_regex`); parallel deletes
   share one lag window.
+- **Calls are limited by the hour.** Graph allows each application 300 lists and 1,500 reads of
+  detection rules an hour, in each tenant. Past that it answers 429, "API calls quota exceeded!",
+  until the hour is up. The provider retries when that is ten minutes away or less, so an apply can
+  seem to hang, and fails with the 429 when it is longer. A plan reads each rule once; creating,
+  changing or deleting a rule reads it about four times. Keep large sets inside the limit:
+  - plan and apply as separate applications, since each has its own allowance;
+  - add or remove a few hundred rules at a time at most;
+  - try changes live on a handful of rules, and run the rest of the queries read only: hunting
+    queries do not count towards this limit.
+- **The list of rules lags.** Just after a create, the list can leave out rules that a read by id
+  returns. To check what a run made or removed, read the rules by id, or wait a few minutes.
 - **Portability is a catalog quality bar.** Catalog rules only use hunting tables that resolve in
   any Defender XDR tenant (Device*, Email*, Identity*, CloudApp*). Entra specific tables like
   `AadSignInEventsBeta` only resolve when that data flows into XDR, so a rule on them fails both
