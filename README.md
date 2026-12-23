@@ -32,9 +32,9 @@ gate.
 ## Deploy large sets in chunks of about 20 rules
 
 Microsoft Graph limits how often one application can call the detection rules API: 1,500 reads and
-300 lists an hour. Past that it refuses every call until the hour is up, and an apply stops part
-way. Creating, changing or deleting a rule takes about four reads, and a plan reads every rule in
-its state.
+300 lists an hour. Past that it refuses more until the hour is up, and an apply stops part way.
+Creating, changing or deleting a rule takes about four reads, and a plan reads every rule in its
+state.
 
 So split a large set into chunks of about 20 rules, each with a state of its own. Here each chunk is
 a folder and a Terraform workspace of the same name:
