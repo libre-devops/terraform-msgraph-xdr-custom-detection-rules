@@ -2,22 +2,54 @@ policytest {
   targets = ["msgraph_xdr_custom_detection_rules.policy.hcl"]
 }
 
-# What the module builds when only the required inputs are given.
+# What the module builds when only the required inputs are given: every action is sent, with an empty list.
 resource "msgraph_resource" "module_defaults" {
   attrs = {
     url = "security/rules/detectionRules"
     body = {
       id             = "failed-signin-burst-per-account"
       displayName    = "Failed sign-in burst against one account"
+      description    = ""
       status         = "enabled"
       queryCondition = { queryText = "IdentityLogonEvents | where ActionType == \"LogonFailed\"" }
-      schedule       = { frequency = "PT1H" }
+      schedule       = { frequency = "PT1H", lookback = "PT4H" }
       detectionAction = {
+        "@libredevops.settings" = ""
         alertTemplate = {
-          title    = "Failed sign-in burst against one account"
-          severity = "medium"
+          title              = "Failed sign-in burst against one account"
+          description        = "Failed sign-in burst against one account"
+          severity           = "medium"
+          recommendedActions = ""
+          eventGroupingKind  = "alertPerEvent"
+        }
+        automatedActions = {
+          allowFiles               = []
+          blockFiles               = []
+          disableUsers             = []
+          forceUserPasswordResets  = []
+          hardDeleteEmails         = []
+          isolateDevices           = []
+          markUsersAsCompromised   = []
+          moveEmailsToDeletedItems = []
+          moveEmailsToInbox        = []
+          moveEmailsToJunk         = []
+          restrictAppExecutions    = []
+          runAntivirusScans        = []
+          softDeleteEmails         = []
+          stopAndQuarantineFiles   = []
         }
       }
+    }
+  }
+}
+
+# A rule written by another module, or by this one up to 4.2, has no automatedActions at all.
+resource "msgraph_resource" "without_actions" {
+  attrs = {
+    url = "security/rules/detectionRules"
+    body = {
+      id              = "example"
+      detectionAction = { alertTemplate = { title = "Example", severity = "medium" } }
     }
   }
 }
