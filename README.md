@@ -132,7 +132,7 @@ schema, [`schema/custom-detection-reference.yaml`](./schema/custom-detection-ref
 the annotated human companion: every field with its defaults, allowed values, and the live API
 caveats, ready to copy from.
 
-**Brownfield tenants adopt in two commands** (LibreDevOpsHelpers after 3.8.0):
+**Brownfield tenants adopt in two commands** (LibreDevOpsHelpers 3.8.1 or later):
 `Export-LdoCustomDetectionRule -OutDir ./custom-detections` turns every hand made rule in the
 tenant into these YAML files (server ids kept so plans line up; legacy shapes converted best
 endeavours with TODO comments), then after a plan,
