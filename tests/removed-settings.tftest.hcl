@@ -118,12 +118,13 @@ run "the_names_of_a_rule_s_settings_go_along" {
   }
 }
 
-# What Graph cannot clear: the rule in Defender still has a tactic and details its file does not.
+# What Graph cannot clear: in Defender, each of these rules has a tactic and a detail.
 run "a_rule_that_kept_a_setting_is_named" {
   variables {
     custom_rules = {
-      kept  = merge(var.plain, { alert = { severity = "low", entity_mappings = var.plain.alert.entity_mappings } })
-      clean = merge(var.plain, { alert = merge(var.plain.alert, { custom_details = { File = "FileName" } }) })
+      gives-both       = merge(var.plain, { alert = merge(var.plain.alert, { custom_details = { File = "FileName" } }) })
+      gives-no-details = var.plain
+      gives-no-mitre   = merge(var.plain, { alert = { severity = "low", custom_details = { File = "FileName" }, entity_mappings = var.plain.alert.entity_mappings } })
     }
   }
 
@@ -135,7 +136,7 @@ run "a_rule_that_kept_a_setting_is_named" {
   expect_failures = [check.rules_declare_mitre]
 
   assert {
-    condition     = output.rules_to_replace == tolist(["kept"])
-    error_message = "Only the rule whose file no longer gives its custom details and MITRE mapping should be named."
+    condition     = output.rules_to_replace == tolist(["gives-no-details", "gives-no-mitre"])
+    error_message = "A rule whose file no longer gives its custom details, or its MITRE mapping, should be named, and no other."
   }
 }

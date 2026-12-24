@@ -49,7 +49,7 @@ custom-detections/
 ```hcl
 module "detection_rules" {
   source  = "libre-devops/xdr-custom-detection-rules/msgraph"
-  version = "~> 4.1"
+  version = "~> 4.3"
 
   custom_detections_dir = "${path.module}/custom-detections/${terraform.workspace}"
   exclusions_dir        = "${path.module}/exclusions/${terraform.workspace}"
@@ -145,7 +145,7 @@ offending file and field: unknown attributes at any nesting level, missing requi
 and format violations (severity, status, ISO 8601 schedule against `allowed_frequencies`,
 `T1059.001` style technique ids, the 14 enterprise ATT&CK tactics), non list or non mapping shapes,
 and duplicate rule ids across sources. The allowed shapes are extracted from the Graph beta
-`$metadata` (all 17 entity mapping types, all 16 automated action groups) and mirrored in
+`$metadata` (all 20 entity mapping types, all 16 automated action groups) and mirrored in
 `schema/custom-detection.schema.json`, so editors with yaml-language-server flag mistakes while the
 analyst types, and CI can pre-check files with the same schema before Terraform runs.
 
@@ -161,6 +161,74 @@ the editor schema keeps nudging the canonical spellings.
 Two advisory checks warn without failing: a query that does not visibly return `Timestamp` and
 `ReportId` (custom detections must output them; rename projections can hide them from the token
 scan), and a rule with no MITRE mapping (it would vanish from coverage reporting).
+
+## How far back a rule looks and how its alerts are grouped
+
+```yaml
+frequency: PT1H
+lookback: P7D                          # from the frequency to P30D
+alert:
+  event_grouping_kind: singleAlert     # one alert for all the events of a run
+incident:
+  is_excluded_from_incident_correlation: false
+  alert_grouping:                      # joins this rule's alerts into one incident
+    lookback_duration: PT5H            # alerts this close together, from PT5M to P7D
+    matching_method: selected          # allEntities | ruleOnly | selected
+    group_by_entities: [hosts]         # from the rule's own entity_mappings
+    group_by_custom_fields: [CommandLine]   # from its own custom_details
+```
+
+- **`lookback`** is for rules that read only Microsoft Sentinel data. Defender uses the frequency's
+  own for a rule that reads Defender XDR data: 4 hours for an hourly rule, then 12 hours, 48 hours
+  and 30 days. A Sentinel rule may also run at another interval, such as `PT30M`, once
+  `allowed_frequencies` lists it; give it a `lookback` too.
+- **`alert_grouping`** is in preview in Defender. Without the block, each alert goes through
+  Defender's own correlation only.
+- **`log_analytics_workspace_ids`** picks the Sentinel workspace a rule reads. Graph takes one, and
+  uses the tenant's primary workspace when a new rule names none.
+
+## Taking a setting out of a rule clears it
+
+Graph keeps whatever an update leaves out. The module therefore sends every setting, and one that a
+rule does not give goes as its default:
+
+| Not in the rule | What Defender gets |
+| --- | --- |
+| `automated_actions`, or one of them | no such action |
+| `description`, `alert.recommended_actions` | empty |
+| `alert.event_grouping_kind` | an alert for each event |
+| `incident` | automatic correlation, no alert grouping |
+| `device_groups` | no device groups |
+| `lookback` | the frequency's own |
+
+A change made in the portal to any of these shows in the next plan, a response action added by hand
+included.
+
+An update cannot clear these, whatever it sends:
+
+- **Custom details and the MITRE mapping**, when a rule gives none at all any more. The
+  `rules_to_replace` output names such rules. Replacing one clears it, and the new rule runs at once
+  over the past 30 days:
+
+  ```sh
+  terraform apply -replace='module.detection_rules.msgraph_resource.detection_rules["my-rule"]'
+  ```
+
+- **The Sentinel workspace.** Name the other workspace instead of taking the setting out.
+
+Clearing `device_groups` is untested: the tenant used for testing has no device groups.
+
+### Upgrading from 4.2 or earlier
+
+Up to 4.2, a setting taken out of a rule stayed in Defender, response actions included, and the plan
+said "No changes". So:
+
+- The first plan changes every rule once, in place. It clears what earlier changes left behind.
+- Settings made by hand in the portal go back to the defaults above. Put the ones to keep in the rule
+  first. The first plan does not show what Defender has for a setting the state did not hold.
+- The `Microsoft/msgraph` provider must be 0.5.0 or later (`terraform init -upgrade`): before it, a
+  change to one entity mapping or action dropped the others.
+- A rule with `frequency: PT24H` no longer shows a change on every plan.
 
 ## Exclusions with a reason and an end date
 
@@ -236,8 +304,20 @@ tenant and is now encoded in the module rather than left for you to find:
   one ("Only one tactic is currently supported"). Authoring keeps the full list, the body sends
   only the first tactic, and the `rules` / `mitre_coverage` outputs report everything authored,
   ready to send in full the day the API accepts it.
+- **An update can be accepted and not stored.** Graph answers 200, with the new values in its answer,
+  to a `lookback` shorter than the frequency or over 30 days, and to alerts grouped by an entity or a
+  detail the rule does not have. The rule stays as it was, and later changes to it are not stored
+  either until the value is put right; the next plan then shows them again. The plan refuses these
+  values. Should some other change come back plan after plan, look for a value Graph does not accept.
+- **The provider overlooks a name taken out of a block.** When all that changes is that a custom
+  detail, an entity group or an action is gone, the provider sends nothing and reports success. The
+  body therefore carries those names in an annotation, `@libredevops.settings`, which Graph ignores
+  and does not keep.
+- **Durations read back in another spelling.** `PT24H` comes back as `P1D`, and `PT90M` as `PT1H30M`.
+  The module sends Graph's spelling, or every plan would show a change.
 - **A technique must belong to its tactic.** Graph checks each technique against the rule's tactic
-  only when the rule is created, so the plan and the query check both pass, then the create fails:
+  only when it creates or updates the rule, so the plan and the query check both pass, then the apply
+  fails:
   400, "MITRE properties are invalid: Technique 'T1550' is not a valid parent technique under tactic
   'CredentialAccess'". Give the technique a `mitre` entry of its own, under a tactic ATT&CK gives it.
   Only the first entry is sent, so put the main tactic first.
@@ -271,13 +351,13 @@ until the call sets `allow_automated_actions = true`, and the failure names the 
 gate on is a reviewed decision for the calling stack, never a side effect of dropping a file into a
 folder.
 
-Two of the sixteen actions are **retiring on 1 October 2026**, when Microsoft removes
-`initiateInvestigationResponseAction` and `collectInvestigationPackageResponseAction` from the Graph
-security API. That follows the retirement of standalone AIR on 1 September 2026 (MC1411577): AIR no
-longer runs as a separate investigation experience, and standalone AIR investigation completion and
-auto-closure events no longer occur. Both keys stay in the module until the removal date so a
-currently valid config keeps working, and `checks.tf` warns on any rule that uses one rather than
-failing it. Migrate `initiate_investigations` to `run_antivirus_scans`, which takes the same
+Two of the sixteen actions are **being retired**: Microsoft announced that
+`initiateInvestigationResponseAction` and `collectInvestigationPackageResponseAction` would leave the
+Graph security API on 1 October 2026. That follows the retirement of standalone AIR on 1 September
+2026 (MC1411577): AIR no longer runs as a separate investigation experience, and standalone AIR
+investigation completion and auto-closure events no longer occur. Graph still took both on
+24 December 2026, so both keys stay in the module, and `checks.tf` warns on any rule that uses one
+rather than failing it. Migrate `initiate_investigations` to `run_antivirus_scans`, which takes the same
 `device_id_column` shape; `collect_investigation_packages` has no like-for-like successor, and
 Microsoft points at `automatedAction` on `detectionAction`.
 
@@ -325,6 +405,7 @@ or unified RBAC **Detection tuning (Manage)**). The provider authenticates from 
 
 `mitre_coverage` rolls the authored tactics and techniques up into ATT&CK coverage per rule ids,
 ready for a coverage report or workbook; `rules_by_category` and `rules` expose the analyst view;
+`rules_to_replace` names the rules an update [cannot fully clear](#taking-a-setting-out-of-a-rule-clears-it);
 `ids` / `ids_zipmap` follow the estate composition conventions.
 
 ## Terraform policy
@@ -350,13 +431,13 @@ they are written.
 | Name | Version |
 | ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
-| <a name="requirement_msgraph"></a> [msgraph](#requirement\_msgraph) | >= 0.1.0, < 1.0.0 |
+| <a name="requirement_msgraph"></a> [msgraph](#requirement\_msgraph) | >= 0.5.0, < 1.0.0 |
 
 ## Providers
 
 | Name | Version |
 | ---- | ------- |
-| <a name="provider_msgraph"></a> [msgraph](#provider\_msgraph) | >= 0.1.0, < 1.0.0 |
+| <a name="provider_msgraph"></a> [msgraph](#provider\_msgraph) | >= 0.5.0, < 1.0.0 |
 | <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
 
 ## Modules
@@ -376,13 +457,13 @@ No modules.
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_allow_automated_actions"></a> [allow\_automated\_actions](#input\_allow\_automated\_actions) | Gate for automated response actions. Automated actions run against real assets when a rule fires<br/>(isolate a device, disable a user, quarantine a file, delete mail, and so on), so no rule from any<br/>source (baseline, YAML directory, or custom\_rules) may carry an automated\_actions block until this<br/>is explicitly set true. The plan fails, naming the offending files, when a rule declares actions<br/>while the gate is off. Turning the gate on is a deliberate, reviewed decision for the calling stack. | `bool` | `false` | no |
-| <a name="input_allowed_frequencies"></a> [allowed\_frequencies](#input\_allowed\_frequencies) | The ISO 8601 durations a rule's `frequency` may use. Defaults to the schedules Defender XDR custom<br/>detections support: every 1, 3, 12, or 24 hours (PT1H, PT3H, PT12H, PT24H, with P1D accepted as the<br/>24 hour spelling) plus PT0S for Continuous (near real time). Narrow this list to enforce an<br/>organisational floor (for example, forbid Continuous), or extend it if the service starts accepting<br/>new schedules before this module catches up. | `list(string)` | <pre>[<br/>  "PT0S",<br/>  "PT1H",<br/>  "PT3H",<br/>  "PT12H",<br/>  "PT24H",<br/>  "P1D"<br/>]</pre> | no |
+| <a name="input_allowed_frequencies"></a> [allowed\_frequencies](#input\_allowed\_frequencies) | The ISO 8601 durations a rule's `frequency` may use. Defaults to the schedules Defender XDR custom<br/>detections support: every 1, 3, 12, or 24 hours (PT1H, PT3H, PT12H, PT24H, with P1D accepted as the<br/>24 hour spelling) plus PT0S for Continuous (near real time). Narrow this list to enforce an<br/>organisational floor (for example, forbid Continuous), or extend it for rules that read only<br/>Microsoft Sentinel data, which can run at other intervals (such as PT30M); give those a lookback too. | `list(string)` | <pre>[<br/>  "PT0S",<br/>  "PT1H",<br/>  "PT3H",<br/>  "PT12H",<br/>  "PT24H",<br/>  "P1D"<br/>]</pre> | no |
 | <a name="input_api_version"></a> [api\_version](#input\_api\_version) | Microsoft Graph API version used for every detection rule call. Custom detection rules are<br/>currently beta only, so the default is beta; flip to v1.0 when Microsoft promotes the API. Never<br/>hardcoded so consumers are not pinned to this module's release cadence. | `string` | `"beta"` | no |
 | <a name="input_as_of"></a> [as\_of](#input\_as\_of) | The day (YYYY-MM-DD, UTC) the plan judges dates on, instead of its own time: which exclusions are in<br/>force, and which rules are past their metadata.review\_by. For tests, and to preview which<br/>exclusions will have lapsed by a date. Null uses plantimestamp(). | `string` | `null` | no |
 | <a name="input_baseline_enabled"></a> [baseline\_enabled](#input\_baseline\_enabled) | Deploy the curated baseline detections shipped in this module's catalog/ directory (the same shape<br/>as the policy module's baseline: calling the module gets a reviewed starter pack for free). Each<br/>baseline rule is a YAML file under catalog/<category>/ and can be tuned or dropped per rule through<br/>baseline\_overrides. Set false to deploy only your own rules. | `bool` | `true` | no |
-| <a name="input_baseline_overrides"></a> [baseline\_overrides](#input\_baseline\_overrides) | Per rule tuning of the baseline, keyed by the baseline rule id (the id field in the catalog YAML,<br/>which defaults to the file name; the baseline\_catalog\_keys output lists every key). Recognised<br/>attributes per entry, all optional:<br/><br/>- enabled (bool): false drops the rule entirely.<br/>- status (string): enabled or disabled, overriding the catalog value (deploy a rule in a disabled,<br/>  tuning-mode state without forking the catalog).<br/>- frequency (string): override the schedule (validated against allowed\_frequencies).<br/>- severity (string): override the alert severity.<br/>- device\_groups (list(string)): scope the rule to specific device groups.<br/><br/>Unknown keys, and keys that match no baseline rule, fail the plan. | `any` | `{}` | no |
+| <a name="input_baseline_overrides"></a> [baseline\_overrides](#input\_baseline\_overrides) | Per rule tuning of the baseline, keyed by the baseline rule id (the id field in the catalog YAML,<br/>which defaults to the file name; the baseline\_catalog\_keys output lists every key). Recognised<br/>attributes per entry, all optional:<br/><br/>- enabled (bool): false drops the rule entirely.<br/>- status (string): enabled or disabled, overriding the catalog value (deploy a rule in a disabled,<br/>  tuning-mode state without forking the catalog).<br/>- frequency (string): override the schedule (validated against allowed\_frequencies).<br/>- lookback (string): override how far back each run looks (from the frequency to P30D).<br/>- severity (string): override the alert severity.<br/>- device\_groups (list(string)): scope the rule to specific device groups.<br/><br/>Unknown keys, and keys that match no baseline rule, fail the plan. | `any` | `{}` | no |
 | <a name="input_custom_detections_dir"></a> [custom\_detections\_dir](#input\_custom\_detections\_dir) | Root directory of analyst authored detection rules, picked up per file: every *.yaml or *.yml under<br/><dir>/<category>/ becomes one custom detection rule, and the first level folder name is the rule's<br/>category (its logical grouping for humans and for the mitre\_coverage / rules\_by\_category outputs).<br/>Files directly in the root land in the "uncategorised" category. Each file follows the schema in<br/>schema/custom-detection.schema.json (every field is validated at plan time with the offending file<br/>named). Null deploys no directory rules. | `string` | `null` | no |
-| <a name="input_custom_rules"></a> [custom\_rules](#input\_custom\_rules) | Detection rules authored directly in HCL, keyed by rule id, using exactly the same schema as the<br/>YAML files (display\_name, query, frequency, alert {severity, mitre, entity\_mappings, ...},<br/>device\_groups, automated\_actions, extra\_body; a category attribute is also accepted since HCL rules<br/>have no folder to derive it from). YAML files are the analyst path; this input exists for rules<br/>that are generated or composed by the calling stack. Validated by the same engine as the files. | `any` | `{}` | no |
+| <a name="input_custom_rules"></a> [custom\_rules](#input\_custom\_rules) | Detection rules authored directly in HCL, keyed by rule id, using exactly the same schema as the<br/>YAML files (display\_name, query, frequency, lookback, alert {severity, mitre, entity\_mappings, ...},<br/>device\_groups, automated\_actions, incident, extra\_body; a category attribute is also accepted since<br/>HCL rules have no folder to derive it from). YAML files are the analyst path; this input exists for rules<br/>that are generated or composed by the calling stack. Validated by the same engine as the files. | `any` | `{}` | no |
 | <a name="input_exclusions"></a> [exclusions](#input\_exclusions) | Exclusions authored in HCL, in the same shape as the entries of an exclusions\_dir file: a list of<br/>{kind, values, rules, reason, expires, ticket (optional), columns (optional)}. See exclusions\_dir. | `any` | `[]` | no |
 | <a name="input_exclusions_dir"></a> [exclusions\_dir](#input\_exclusions\_dir) | Root directory of exclusion files: every *.yaml or *.yml under it holds an exclusions: list, each<br/>entry naming an entity kind (one of the entity\_mappings groups, such as accounts or hosts), the<br/>values to leave out, the rules it applies to (each by its id or its file name, or ["*"] for every<br/>rule that maps that kind), a reason, and the day it expires (YYYY-MM-DD, UTC), with a ticket and<br/>the columns to narrow it to optional. Each exclusion in force becomes one line on the end of the<br/>query of every rule it applies to:<br/><br/>  \| where tolower(tostring(TargetAccountUpn)) !in (@"svc-backup@contoso.com")<br/><br/>comparing each value, in any case, with every column the rule maps for that kind (or those of them<br/>columns names). An exclusion past its date is no longer applied from the next plan, which a check<br/>warns of. Follows schema/exclusions.schema.json; null reads no files. | `string` | `null` | no |
 | <a name="input_hunting_api_version"></a> [hunting\_api\_version](#input\_hunting\_api\_version) | Microsoft Graph API version for the remote query validation calls (security/runHuntingQuery).<br/>Defaults to v1.0, where the hunting API is generally available; independent of api\_version because<br/>the detection rule API and the hunting API promote separately. | `string` | `"v1.0"` | no |
@@ -406,5 +487,6 @@ No modules.
 | <a name="output_mitre_coverage"></a> [mitre\_coverage](#output\_mitre\_coverage) | ATT&CK coverage rolled up from the authored mitre blocks: tactics and techniques each map to the rule ids that cover them. Feeds the coverage report and workbooks. |
 | <a name="output_rules"></a> [rules](#output\_rules) | Metadata for every deployed rule: display name, category, source (baseline, custom\_detections\_dir, or custom\_rules), the file it came from, status, schedule, severity, its MITRE tactics and techniques, and the analyst's own metadata block (owner, review\_by and the rest), if it has one. |
 | <a name="output_rules_by_category"></a> [rules\_by\_category](#output\_rules\_by\_category) | Rule ids grouped by category (the analyst facing logical separation: the first level folder for file rules, the category attribute or "custom" for HCL rules). |
+| <a name="output_rules_to_replace"></a> [rules\_to\_replace](#output\_rules\_to\_replace) | Ids of rules that still have custom details or a MITRE mapping in Defender that their file no longer gives. Graph cannot clear either in an update: replace these rules (terraform apply -replace), or give them new ones. Empty is the healthy state. |
 | <a name="output_rules_using_retired_actions"></a> [rules\_using\_retired\_actions](#output\_rules\_using\_retired\_actions) | Files of any rule still using an investigation response action Microsoft removes from the Graph security API on 2026-10-01 (initiate\_investigations, collect\_investigation\_packages). Empty is the healthy state; surface it in a calling stack to track the migration. checks.tf warns on the same list. |
 <!-- END_TF_DOCS -->

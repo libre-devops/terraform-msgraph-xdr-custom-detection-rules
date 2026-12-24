@@ -37,9 +37,9 @@ module "detection_rules" {
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
-| <a name="requirement_msgraph"></a> [msgraph](#requirement\_msgraph) | >= 0.1.0, < 1.0.0 |
+| <a name="requirement_msgraph"></a> [msgraph](#requirement\_msgraph) | >= 0.5.0, < 1.0.0 |
 
 ## Providers
 
@@ -48,7 +48,7 @@ No providers.
 ## Modules
 
 | Name | Source | Version |
-|------|--------|---------|
+| ---- | ------ | ------- |
 | <a name="module_detection_rules"></a> [detection\_rules](#module\_detection\_rules) | ../.. | n/a |
 
 ## Resources
@@ -62,7 +62,7 @@ No inputs.
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_ids"></a> [ids](#output\_ids) | Rule id to Graph detection rule id. |
 | <a name="output_rules"></a> [rules](#output\_rules) | Metadata for the deployed rules. |
 <!-- END_TF_DOCS -->

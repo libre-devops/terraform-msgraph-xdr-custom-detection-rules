@@ -32,6 +32,7 @@
           "description": "The entity mapping group whose mapped columns the values are compared with.",
           "enum": [
             "accounts",
+            "ai_agents",
             "amazon_resources",
             "azure_resources",
             "cloud_applications",
@@ -45,8 +46,10 @@
             "mailboxes",
             "oauth_applications",
             "processes",
+            "registry_keys",
             "registry_values",
             "security_groups",
+            "teams_messages",
             "urls"
           ]
         },

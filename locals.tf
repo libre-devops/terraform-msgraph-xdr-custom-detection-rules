@@ -341,7 +341,7 @@ locals {
       ]
     ])) :
     d => sum([for i, n in regex(local.duration_pattern, d) : try(tonumber(n) * [1440, 60, 1][i], 0)])
-    if can(regex(local.duration_pattern, d)) && can(regex("\\d[DHMS]$", d))
+    if can(regex(local.duration_pattern, d))
   }
   duration_text = {
     for d, m in local.duration_minutes : d => m == 0 ? "PT0S" : join("", [
@@ -789,7 +789,8 @@ locals {
   schema_violations = sort(concat(
     local.v_parse, local.v_duplicates, local.v_top_keys, local.v_required, local.v_hcl_id,
     local.v_key_format, local.v_display_name, local.v_status, local.v_frequency, local.v_lookback,
-    local.v_query, local.v_device_groups, local.v_workspaces, local.v_incident, local.v_alert_grouping, local.v_alert, local.v_mitre, local.v_entity_mappings,
+    local.v_query, local.v_device_groups, local.v_workspaces, local.v_incident,
+    local.v_alert_grouping, local.v_alert, local.v_mitre, local.v_entity_mappings,
     local.v_mail_message_combo, local.v_asset_entity, local.v_custom_details_cap,
     local.v_dynamic_refs, local.v_nrt, local.v_actions_gate, local.v_automated_actions,
     local.v_overrides, local.v_metadata, local.v_exclusions,
@@ -868,7 +869,7 @@ locals {
 
   # A frequency of the caller's own has no default here, so its lookback is sent only when given.
   rule_lookback = {
-    for k, r in local.rules : k => local.rule_frequency[k] == "PT0S" ? null : lookup(local.duration_text, try(upper(tostring(r.raw.lookback)), ""), lookup(local.default_lookbacks, local.rule_frequency[k], null))
+    for k, r in local.rules : k => lookup(local.duration_text, try(upper(tostring(r.raw.lookback)), ""), lookup(local.default_lookbacks, local.rule_frequency[k], null))
   }
 
   norm_incident = {
@@ -915,7 +916,7 @@ locals {
             organizationalScope = {
               for ok, ov in {
                 deviceGroups             = try([for g in r.raw.device_groups : tostring(g)], [])
-                logAnalyticsWorkspaceIds = try([for w in r.raw.log_analytics_workspace_ids : tostring(w)], [])
+                logAnalyticsWorkspaceIds = try([for w in r.raw.log_analytics_workspace_ids : lower(tostring(w))], [])
               } : ok => ov if ok == "deviceGroups" || length(ov) > 0
             }
             alertTemplate = {

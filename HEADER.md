@@ -49,7 +49,7 @@ custom-detections/
 ```hcl
 module "detection_rules" {
   source  = "libre-devops/xdr-custom-detection-rules/msgraph"
-  version = "~> 4.1"
+  version = "~> 4.3"
 
   custom_detections_dir = "${path.module}/custom-detections/${terraform.workspace}"
   exclusions_dir        = "${path.module}/exclusions/${terraform.workspace}"
@@ -145,7 +145,7 @@ offending file and field: unknown attributes at any nesting level, missing requi
 and format violations (severity, status, ISO 8601 schedule against `allowed_frequencies`,
 `T1059.001` style technique ids, the 14 enterprise ATT&CK tactics), non list or non mapping shapes,
 and duplicate rule ids across sources. The allowed shapes are extracted from the Graph beta
-`$metadata` (all 17 entity mapping types, all 16 automated action groups) and mirrored in
+`$metadata` (all 20 entity mapping types, all 16 automated action groups) and mirrored in
 `schema/custom-detection.schema.json`, so editors with yaml-language-server flag mistakes while the
 analyst types, and CI can pre-check files with the same schema before Terraform runs.
 
@@ -161,6 +161,74 @@ the editor schema keeps nudging the canonical spellings.
 Two advisory checks warn without failing: a query that does not visibly return `Timestamp` and
 `ReportId` (custom detections must output them; rename projections can hide them from the token
 scan), and a rule with no MITRE mapping (it would vanish from coverage reporting).
+
+## How far back a rule looks and how its alerts are grouped
+
+```yaml
+frequency: PT1H
+lookback: P7D                          # from the frequency to P30D
+alert:
+  event_grouping_kind: singleAlert     # one alert for all the events of a run
+incident:
+  is_excluded_from_incident_correlation: false
+  alert_grouping:                      # joins this rule's alerts into one incident
+    lookback_duration: PT5H            # alerts this close together, from PT5M to P7D
+    matching_method: selected          # allEntities | ruleOnly | selected
+    group_by_entities: [hosts]         # from the rule's own entity_mappings
+    group_by_custom_fields: [CommandLine]   # from its own custom_details
+```
+
+- **`lookback`** is for rules that read only Microsoft Sentinel data. Defender uses the frequency's
+  own for a rule that reads Defender XDR data: 4 hours for an hourly rule, then 12 hours, 48 hours
+  and 30 days. A Sentinel rule may also run at another interval, such as `PT30M`, once
+  `allowed_frequencies` lists it; give it a `lookback` too.
+- **`alert_grouping`** is in preview in Defender. Without the block, each alert goes through
+  Defender's own correlation only.
+- **`log_analytics_workspace_ids`** picks the Sentinel workspace a rule reads. Graph takes one, and
+  uses the tenant's primary workspace when a new rule names none.
+
+## Taking a setting out of a rule clears it
+
+Graph keeps whatever an update leaves out. The module therefore sends every setting, and one that a
+rule does not give goes as its default:
+
+| Not in the rule | What Defender gets |
+| --- | --- |
+| `automated_actions`, or one of them | no such action |
+| `description`, `alert.recommended_actions` | empty |
+| `alert.event_grouping_kind` | an alert for each event |
+| `incident` | automatic correlation, no alert grouping |
+| `device_groups` | no device groups |
+| `lookback` | the frequency's own |
+
+A change made in the portal to any of these shows in the next plan, a response action added by hand
+included.
+
+An update cannot clear these, whatever it sends:
+
+- **Custom details and the MITRE mapping**, when a rule gives none at all any more. The
+  `rules_to_replace` output names such rules. Replacing one clears it, and the new rule runs at once
+  over the past 30 days:
+
+  ```sh
+  terraform apply -replace='module.detection_rules.msgraph_resource.detection_rules["my-rule"]'
+  ```
+
+- **The Sentinel workspace.** Name the other workspace instead of taking the setting out.
+
+Clearing `device_groups` is untested: the tenant used for testing has no device groups.
+
+### Upgrading from 4.2 or earlier
+
+Up to 4.2, a setting taken out of a rule stayed in Defender, response actions included, and the plan
+said "No changes". So:
+
+- The first plan changes every rule once, in place. It clears what earlier changes left behind.
+- Settings made by hand in the portal go back to the defaults above. Put the ones to keep in the rule
+  first. The first plan does not show what Defender has for a setting the state did not hold.
+- The `Microsoft/msgraph` provider must be 0.5.0 or later (`terraform init -upgrade`): before it, a
+  change to one entity mapping or action dropped the others.
+- A rule with `frequency: PT24H` no longer shows a change on every plan.
 
 ## Exclusions with a reason and an end date
 
@@ -236,8 +304,20 @@ tenant and is now encoded in the module rather than left for you to find:
   one ("Only one tactic is currently supported"). Authoring keeps the full list, the body sends
   only the first tactic, and the `rules` / `mitre_coverage` outputs report everything authored,
   ready to send in full the day the API accepts it.
+- **An update can be accepted and not stored.** Graph answers 200, with the new values in its answer,
+  to a `lookback` shorter than the frequency or over 30 days, and to alerts grouped by an entity or a
+  detail the rule does not have. The rule stays as it was, and later changes to it are not stored
+  either until the value is put right; the next plan then shows them again. The plan refuses these
+  values. Should some other change come back plan after plan, look for a value Graph does not accept.
+- **The provider overlooks a name taken out of a block.** When all that changes is that a custom
+  detail, an entity group or an action is gone, the provider sends nothing and reports success. The
+  body therefore carries those names in an annotation, `@libredevops.settings`, which Graph ignores
+  and does not keep.
+- **Durations read back in another spelling.** `PT24H` comes back as `P1D`, and `PT90M` as `PT1H30M`.
+  The module sends Graph's spelling, or every plan would show a change.
 - **A technique must belong to its tactic.** Graph checks each technique against the rule's tactic
-  only when the rule is created, so the plan and the query check both pass, then the create fails:
+  only when it creates or updates the rule, so the plan and the query check both pass, then the apply
+  fails:
   400, "MITRE properties are invalid: Technique 'T1550' is not a valid parent technique under tactic
   'CredentialAccess'". Give the technique a `mitre` entry of its own, under a tactic ATT&CK gives it.
   Only the first entry is sent, so put the main tactic first.
@@ -271,13 +351,13 @@ until the call sets `allow_automated_actions = true`, and the failure names the 
 gate on is a reviewed decision for the calling stack, never a side effect of dropping a file into a
 folder.
 
-Two of the sixteen actions are **retiring on 1 October 2026**, when Microsoft removes
-`initiateInvestigationResponseAction` and `collectInvestigationPackageResponseAction` from the Graph
-security API. That follows the retirement of standalone AIR on 1 September 2026 (MC1411577): AIR no
-longer runs as a separate investigation experience, and standalone AIR investigation completion and
-auto-closure events no longer occur. Both keys stay in the module until the removal date so a
-currently valid config keeps working, and `checks.tf` warns on any rule that uses one rather than
-failing it. Migrate `initiate_investigations` to `run_antivirus_scans`, which takes the same
+Two of the sixteen actions are **being retired**: Microsoft announced that
+`initiateInvestigationResponseAction` and `collectInvestigationPackageResponseAction` would leave the
+Graph security API on 1 October 2026. That follows the retirement of standalone AIR on 1 September
+2026 (MC1411577): AIR no longer runs as a separate investigation experience, and standalone AIR
+investigation completion and auto-closure events no longer occur. Graph still took both on
+24 December 2026, so both keys stay in the module, and `checks.tf` warns on any rule that uses one
+rather than failing it. Migrate `initiate_investigations` to `run_antivirus_scans`, which takes the same
 `device_id_column` shape; `collect_investigation_packages` has no like-for-like successor, and
 Microsoft points at `automatedAction` on `detectionAction`.
 
@@ -325,6 +405,7 @@ or unified RBAC **Detection tuning (Manage)**). The provider authenticates from 
 
 `mitre_coverage` rolls the authored tactics and techniques up into ATT&CK coverage per rule ids,
 ready for a coverage report or workbook; `rules_by_category` and `rules` expose the analyst view;
+`rules_to_replace` names the rules an update [cannot fully clear](#taking-a-setting-out-of-a-rule-clears-it);
 `ids` / `ids_zipmap` follow the estate composition conventions.
 
 ## Terraform policy

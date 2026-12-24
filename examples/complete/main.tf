@@ -42,8 +42,9 @@ module "detection_rules" {
       query = "IdentityLogonEvents | where AccountUpn == \"ldo-never@example.invalid\" | project Timestamp, ReportId, AccountUpn, IPAddress"
 
       alert = {
-        severity = "informational"
-        mitre    = [{ tactic = "InitialAccess", techniques = ["T1078"] }]
+        severity            = "informational"
+        event_grouping_kind = "singleAlert" # one alert for all the events of a run
+        mitre               = [{ tactic = "InitialAccess", techniques = ["T1078"] }]
 
         entity_mappings = {
           accounts = [{ upn_column = "AccountUpn" }]

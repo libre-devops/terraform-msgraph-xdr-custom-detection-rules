@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../../../../schema/custom-detection.schema.json
 #
-# Living-off-the-land ingress: certutil pulling remote content. Demonstrates device group scoping
-# and custom details on an analyst authored rule.
+# Living-off-the-land ingress: certutil pulling remote content. Demonstrates custom details and
+# alert grouping on an analyst authored rule.
 display_name: Certutil used to download remote content
 description: >-
   certutil.exe fetched content from a URL, a signed binary proxy technique for pulling tooling or
@@ -41,3 +41,10 @@ alert:
     files:
       - name_column: FileName
         sha256_column: SHA256
+# One incident for each device and command line, rather than one for each alert.
+incident:
+  alert_grouping:
+    lookback_duration: PT12H
+    matching_method: selected
+    group_by_entities: [hosts]
+    group_by_custom_fields: [CommandLine]

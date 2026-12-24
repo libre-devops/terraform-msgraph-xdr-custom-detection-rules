@@ -17,3 +17,8 @@ output "rules_by_category" {
   description = "Rule ids grouped by their analyst facing category."
   value       = module.detection_rules.rules_by_category
 }
+
+output "rules_to_replace" {
+  description = "Rules an update could not fully clear, to be replaced (empty is the healthy state)."
+  value       = module.detection_rules.rules_to_replace
+}
