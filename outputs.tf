@@ -61,6 +61,16 @@ output "rules_by_category" {
   }
 }
 
+output "rules_to_replace" {
+  description = "Ids of rules that still have custom details or a MITRE mapping in Defender that their file no longer gives. Graph cannot clear either in an update: replace these rules (terraform apply -replace), or give them new ones. Empty is the healthy state."
+  value = sort([
+    for k, r in local.rules : k if anytrue([
+      try(length(local.norm_mitre[k]) == 0 && length(msgraph_resource.detection_rules[k].output.tactics) > 0, false),
+      try(length(r.raw.alert.custom_details), 0) == 0 && try(length(msgraph_resource.detection_rules[k].output.custom_details) > 0, false),
+    ])
+  ])
+}
+
 output "rules_using_retired_actions" {
   description = "Files of any rule still using an investigation response action Microsoft removes from the Graph security API on 2026-10-01 (initiate_investigations, collect_investigation_packages). Empty is the healthy state; surface it in a calling stack to track the migration. checks.tf warns on the same list."
   value       = local.retired_action_rules

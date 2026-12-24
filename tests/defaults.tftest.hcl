@@ -122,8 +122,8 @@ run "overrides_tune_and_drop" {
   }
 
   assert {
-    condition     = msgraph_resource.detection_rules["soc-legacy-authentication-successful-signin"].body.schedule.frequency == "PT24H"
-    error_message = "A frequency override should reschedule the rule."
+    condition     = msgraph_resource.detection_rules["soc-legacy-authentication-successful-signin"].body.schedule == { frequency = "P1D", lookback = "P30D" }
+    error_message = "A frequency override should reschedule the rule, in Graph's own spelling of a day."
   }
 
   assert {

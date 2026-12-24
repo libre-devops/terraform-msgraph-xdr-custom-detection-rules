@@ -15,8 +15,8 @@ variable "allowed_frequencies" {
 The ISO 8601 durations a rule's `frequency` may use. Defaults to the schedules Defender XDR custom
 detections support: every 1, 3, 12, or 24 hours (PT1H, PT3H, PT12H, PT24H, with P1D accepted as the
 24 hour spelling) plus PT0S for Continuous (near real time). Narrow this list to enforce an
-organisational floor (for example, forbid Continuous), or extend it if the service starts accepting
-new schedules before this module catches up.
+organisational floor (for example, forbid Continuous), or extend it for rules that read only
+Microsoft Sentinel data, which can run at other intervals (such as PT30M); give those a lookback too.
 DESC
   type        = list(string)
   default     = ["PT0S", "PT1H", "PT3H", "PT12H", "PT24H", "P1D"]
@@ -78,6 +78,7 @@ attributes per entry, all optional:
 - status (string): enabled or disabled, overriding the catalog value (deploy a rule in a disabled,
   tuning-mode state without forking the catalog).
 - frequency (string): override the schedule (validated against allowed_frequencies).
+- lookback (string): override how far back each run looks (from the frequency to P30D).
 - severity (string): override the alert severity.
 - device_groups (list(string)): scope the rule to specific device groups.
 
@@ -108,9 +109,9 @@ DESC
 variable "custom_rules" {
   description = <<DESC
 Detection rules authored directly in HCL, keyed by rule id, using exactly the same schema as the
-YAML files (display_name, query, frequency, alert {severity, mitre, entity_mappings, ...},
-device_groups, automated_actions, extra_body; a category attribute is also accepted since HCL rules
-have no folder to derive it from). YAML files are the analyst path; this input exists for rules
+YAML files (display_name, query, frequency, lookback, alert {severity, mitre, entity_mappings, ...},
+device_groups, automated_actions, incident, extra_body; a category attribute is also accepted since
+HCL rules have no folder to derive it from). YAML files are the analyst path; this input exists for rules
 that are generated or composed by the calling stack. Validated by the same engine as the files.
 DESC
   type        = any

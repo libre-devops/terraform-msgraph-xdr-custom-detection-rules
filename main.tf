@@ -41,8 +41,9 @@ resource "msgraph_resource_action" "validate_queries" {
 
 # One Graph custom detection rule per validated rule, from every source (baseline catalog, the
 # analyst YAML directory, and custom_rules). The rule id is client provided (it doubles as the
-# for_each key, so plans stay stable and re-creates never collide), and updates replace the full
-# rule in place (update_method, PUT by default per the live PATCH rejection).
+# for_each key, so plans stay stable and re-creates never collide). An update is a PATCH of each
+# top level property that changed, and Graph keeps whatever is left out of one: local.rule_bodies
+# leaves nothing out that it can send.
 resource "msgraph_resource" "detection_rules" {
   for_each = local.rule_bodies
 
@@ -52,9 +53,11 @@ resource "msgraph_resource" "detection_rules" {
   update_method = var.update_method
 
   response_export_values = {
-    id           = "id"
-    display_name = "displayName"
-    status       = "status"
+    id             = "id"
+    display_name   = "displayName"
+    status         = "status"
+    custom_details = "detectionAction.alertTemplate.customDetails"
+    tactics        = "detectionAction.alertTemplate.tactics"
   }
 
   retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
