@@ -55,6 +55,12 @@ run "the_schemas_list_what_the_validator_allows" {
     error_message = "The exclusions schema should list every entity kind."
   }
 
+  # The list ldo, ldo-go and LibreDevOpsHelpers read exclusions by.
+  assert {
+    condition     = sort(jsondecode(file("tests/fixtures/shared/detection-exclusions.json")).kinds) == sort(keys(local.entity_mapping_keys))
+    error_message = "The shared exclusion cases should list every entity kind."
+  }
+
   # Each column and action name turned into Graph's own.
   assert {
     condition = alltrue(flatten([

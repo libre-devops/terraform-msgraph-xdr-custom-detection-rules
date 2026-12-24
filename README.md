@@ -132,7 +132,7 @@ schema, [`schema/custom-detection-reference.yaml`](./schema/custom-detection-ref
 the annotated human companion: every field with its defaults, allowed values, and the live API
 caveats, ready to copy from.
 
-**Brownfield tenants adopt in two commands** (LibreDevOpsHelpers after 3.7.0):
+**Brownfield tenants adopt in two commands** (LibreDevOpsHelpers after 3.8.0):
 `Export-LdoCustomDetectionRule -OutDir ./custom-detections` turns every hand made rule in the
 tenant into these YAML files (server ids kept so plans line up; legacy shapes converted best
 endeavours with TODO comments), then after a plan,
@@ -226,8 +226,9 @@ Up to 4.2, a setting taken out of a rule stayed in Defender, response actions in
 said "No changes". So:
 
 - The first plan changes every rule once, in place. It clears what earlier changes left behind.
-- Settings made by hand in the portal go back to the defaults above. Put the ones to keep in the rule
-  first. The first plan does not show what Defender has for a setting the state did not hold.
+- Settings made by hand in the portal go back to the defaults above, so put the ones to keep in the
+  rule first. The first plan does not show what Defender has for a setting the state did not hold.
+  Look at device groups most of all: without them a rule, and its response actions, cover every device.
 - The `Microsoft/msgraph` provider must be 0.5.0 or later (`terraform init -upgrade`): before it, a
   change to one entity mapping or action dropped the others.
 - A rule with `frequency: PT24H` no longer shows a change on every plan.
