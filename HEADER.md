@@ -132,14 +132,13 @@ schema, [`schema/custom-detection-reference.yaml`](./schema/custom-detection-ref
 the annotated human companion: every field with its defaults, allowed values, and the live API
 caveats, ready to copy from.
 
-**Brownfield tenants adopt in two commands** (LibreDevOpsHelpers 2.6.0+):
+**Brownfield tenants adopt in two commands** (LibreDevOpsHelpers after 3.7.0):
 `Export-LdoCustomDetectionRule -OutDir ./custom-detections` turns every hand made rule in the
 tenant into these YAML files (server ids kept so plans line up; legacy shapes converted best
 endeavours with TODO comments), then after a plan,
-`Invoke-LdoTerraformGraphImportFromPlan -PlanJson ./plan.json` imports them all into state. The
-export does not write `lookback`, event and alert grouping, the workspace or the newer entity columns
-yet: add them to the files of rules that use them, or the first apply
-[sets them back to the defaults](#taking-a-setting-out-of-a-rule-clears-it).
+`Invoke-LdoTerraformGraphImportFromPlan -PlanJson ./plan.json` imports them all into state.
+An older export leaves `lookback`, event and alert grouping and the workspace out of the files, and
+the first apply then [sets them back to the defaults](#taking-a-setting-out-of-a-rule-clears-it).
 
 ## Every field checked, every error named
 
