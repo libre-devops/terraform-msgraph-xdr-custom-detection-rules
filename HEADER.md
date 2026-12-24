@@ -326,3 +326,20 @@ or unified RBAC **Detection tuning (Manage)**). The provider authenticates from 
 `mitre_coverage` rolls the authored tactics and techniques up into ATT&CK coverage per rule ids,
 ready for a coverage report or workbook; `rules_by_category` and `rules` expose the analyst view;
 `ids` / `ids_zipmap` follow the estate composition conventions.
+
+## Terraform policy
+
+[`policies`](./policies) holds [Terraform policies](https://developer.hashicorp.com/terraform/policy) for
+the resources this module manages. In an HCP Terraform or Terraform Enterprise policy set they check
+every plan, whichever module or resource block a resource comes from.
+
+| Policy | Resource | What it asks for |
+|--------|----------|------------------|
+| `detection_rule_only_alerts` | `msgraph_resource` | Give the rule no `automatedActions`, so that it cannot isolate a device, disable a user or delete mail by itself. Ignore this for a rule whose actions somebody has reviewed (`allow_automated_actions` in the Libre DevOps module). |
+
+They warn and never stop a run, and the module works the same without them. To use them, copy the
+folder at a release tag into the repository behind your policy set, and raise `enforcement_level` on
+the ones that should stop a run. They need Terraform 1.17 or later. `just policy` checks them with
+[`tfpolicy`](https://developer.hashicorp.com/terraform/policy/install), and the
+[Terraform policy standards](https://libredevops.org/docs/documents/terraform-policy-standards) say how
+they are written.
