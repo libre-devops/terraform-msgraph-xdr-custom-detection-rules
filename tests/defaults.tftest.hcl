@@ -64,6 +64,20 @@ run "baseline_deploys_by_default" {
   }
 }
 
+# v1.0 stores the settings it does not return, so both versions are sent the same.
+run "v1_0_is_sent_every_setting_too" {
+  command = plan
+
+  variables {
+    api_version = "v1.0"
+  }
+
+  assert {
+    condition     = length(msgraph_resource.detection_rules) > 0 && alltrue([for r in msgraph_resource.detection_rules : r.api_version == "v1.0" && r.body.detectionAction.incidentConfiguration.alertGroupingConfiguration.isEnabled == false && can(r.body.schedule.lookback)])
+    error_message = "With v1.0, every rule should use that version and be sent the settings beta is."
+  }
+}
+
 run "remote_validation_take_append_opt_in" {
   command = plan
 
@@ -297,7 +311,7 @@ run "automated_actions_allowed_when_gated_open" {
 
 # The retired-action detection must actually fire. A warning nobody has seen fire is a warning that
 # may never fire, which is the failure mode this whole check exists to prevent, so it is asserted
-# through the shared local rather than trusted. Delete this run with the keys on 2026-10-01.
+# through the shared local rather than trusted. Delete this run with the keys, once Graph refuses them.
 run "retired_investigation_actions_are_detected" {
   command = plan
 

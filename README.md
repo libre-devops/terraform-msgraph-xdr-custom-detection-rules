@@ -136,7 +136,10 @@ caveats, ready to copy from.
 `Export-LdoCustomDetectionRule -OutDir ./custom-detections` turns every hand made rule in the
 tenant into these YAML files (server ids kept so plans line up; legacy shapes converted best
 endeavours with TODO comments), then after a plan,
-`Invoke-LdoTerraformGraphImportFromPlan -PlanJson ./plan.json` imports them all into state.
+`Invoke-LdoTerraformGraphImportFromPlan -PlanJson ./plan.json` imports them all into state. The
+export does not write `lookback`, event and alert grouping, the workspace or the newer entity columns
+yet: add them to the files of rules that use them, or the first apply
+[sets them back to the defaults](#taking-a-setting-out-of-a-rule-clears-it).
 
 ## Every field checked, every error named
 
@@ -288,12 +291,14 @@ metadata:
 
 ## Built on the current API shape
 
-Microsoft is removing the legacy detection rule properties on **2026-10-01** (`isEnabled`,
-`detectorId`, `lastRunDetails`, `alertTemplate.category`, `mitreTechniques`, `impactedAssets`,
-`responseActions`). This module never used them: it builds on `status`, `tactics` with nested
-techniques, `entityMappings`, and `automatedActions` from day one. Custom detection rules are beta
-only today, so `api_version` defaults to `beta`; it is a plain variable, so flip it to `v1.0` the
-day Microsoft promotes the API, without waiting for a module release.
+The module uses none of the legacy detection rule properties whose removal Microsoft announced for
+1 October 2026 (`isEnabled`, `detectorId`, `lastRunDetails`, `alertTemplate.category`,
+`mitreTechniques`, `impactedAssets`, `responseActions`): it builds on `status`, `tactics` with nested
+techniques, `entityMappings` and `automatedActions`.
+
+`api_version` defaults to `beta`. `v1.0` stores every setting too, but leaves the newer ones out of
+its answers: `lookback`, event and alert grouping, and the newer entity kinds and columns. With
+`v1.0`, a change made to one of those in the portal does not show in a plan.
 
 ## Live API reality, encoded
 
@@ -458,7 +463,7 @@ No modules.
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_allow_automated_actions"></a> [allow\_automated\_actions](#input\_allow\_automated\_actions) | Gate for automated response actions. Automated actions run against real assets when a rule fires<br/>(isolate a device, disable a user, quarantine a file, delete mail, and so on), so no rule from any<br/>source (baseline, YAML directory, or custom\_rules) may carry an automated\_actions block until this<br/>is explicitly set true. The plan fails, naming the offending files, when a rule declares actions<br/>while the gate is off. Turning the gate on is a deliberate, reviewed decision for the calling stack. | `bool` | `false` | no |
 | <a name="input_allowed_frequencies"></a> [allowed\_frequencies](#input\_allowed\_frequencies) | The ISO 8601 durations a rule's `frequency` may use. Defaults to the schedules Defender XDR custom<br/>detections support: every 1, 3, 12, or 24 hours (PT1H, PT3H, PT12H, PT24H, with P1D accepted as the<br/>24 hour spelling) plus PT0S for Continuous (near real time). Narrow this list to enforce an<br/>organisational floor (for example, forbid Continuous), or extend it for rules that read only<br/>Microsoft Sentinel data, which can run at other intervals (such as PT30M); give those a lookback too. | `list(string)` | <pre>[<br/>  "PT0S",<br/>  "PT1H",<br/>  "PT3H",<br/>  "PT12H",<br/>  "PT24H",<br/>  "P1D"<br/>]</pre> | no |
-| <a name="input_api_version"></a> [api\_version](#input\_api\_version) | Microsoft Graph API version used for every detection rule call. Custom detection rules are<br/>currently beta only, so the default is beta; flip to v1.0 when Microsoft promotes the API. Never<br/>hardcoded so consumers are not pinned to this module's release cadence. | `string` | `"beta"` | no |
+| <a name="input_api_version"></a> [api\_version](#input\_api\_version) | Microsoft Graph API version used for every detection rule call. v1.0 stores every setting the module<br/>sends, but does not return the newer ones (the look-back, event and alert grouping, the newer entity<br/>kinds and columns), so only beta shows a change made to one of those outside Terraform. | `string` | `"beta"` | no |
 | <a name="input_as_of"></a> [as\_of](#input\_as\_of) | The day (YYYY-MM-DD, UTC) the plan judges dates on, instead of its own time: which exclusions are in<br/>force, and which rules are past their metadata.review\_by. For tests, and to preview which<br/>exclusions will have lapsed by a date. Null uses plantimestamp(). | `string` | `null` | no |
 | <a name="input_baseline_enabled"></a> [baseline\_enabled](#input\_baseline\_enabled) | Deploy the curated baseline detections shipped in this module's catalog/ directory (the same shape<br/>as the policy module's baseline: calling the module gets a reviewed starter pack for free). Each<br/>baseline rule is a YAML file under catalog/<category>/ and can be tuned or dropped per rule through<br/>baseline\_overrides. Set false to deploy only your own rules. | `bool` | `true` | no |
 | <a name="input_baseline_overrides"></a> [baseline\_overrides](#input\_baseline\_overrides) | Per rule tuning of the baseline, keyed by the baseline rule id (the id field in the catalog YAML,<br/>which defaults to the file name; the baseline\_catalog\_keys output lists every key). Recognised<br/>attributes per entry, all optional:<br/><br/>- enabled (bool): false drops the rule entirely.<br/>- status (string): enabled or disabled, overriding the catalog value (deploy a rule in a disabled,<br/>  tuning-mode state without forking the catalog).<br/>- frequency (string): override the schedule (validated against allowed\_frequencies).<br/>- lookback (string): override how far back each run looks (from the frequency to P30D).<br/>- severity (string): override the alert severity.<br/>- device\_groups (list(string)): scope the rule to specific device groups.<br/><br/>Unknown keys, and keys that match no baseline rule, fail the plan. | `any` | `{}` | no |
@@ -488,5 +493,5 @@ No modules.
 | <a name="output_rules"></a> [rules](#output\_rules) | Metadata for every deployed rule: display name, category, source (baseline, custom\_detections\_dir, or custom\_rules), the file it came from, status, schedule, severity, its MITRE tactics and techniques, and the analyst's own metadata block (owner, review\_by and the rest), if it has one. |
 | <a name="output_rules_by_category"></a> [rules\_by\_category](#output\_rules\_by\_category) | Rule ids grouped by category (the analyst facing logical separation: the first level folder for file rules, the category attribute or "custom" for HCL rules). |
 | <a name="output_rules_to_replace"></a> [rules\_to\_replace](#output\_rules\_to\_replace) | Ids of rules that still have custom details or a MITRE mapping in Defender that their file no longer gives. Graph cannot clear either in an update: replace these rules (terraform apply -replace), or give them new ones. Empty is the healthy state. |
-| <a name="output_rules_using_retired_actions"></a> [rules\_using\_retired\_actions](#output\_rules\_using\_retired\_actions) | Files of any rule still using an investigation response action Microsoft removes from the Graph security API on 2026-10-01 (initiate\_investigations, collect\_investigation\_packages). Empty is the healthy state; surface it in a calling stack to track the migration. checks.tf warns on the same list. |
+| <a name="output_rules_using_retired_actions"></a> [rules\_using\_retired\_actions](#output\_rules\_using\_retired\_actions) | Files of any rule still using an investigation response action whose removal from the Graph security API Microsoft announced for 2026-10-01 (initiate\_investigations, collect\_investigation\_packages). Empty is the healthy state; surface it in a calling stack to track the migration. checks.tf warns on the same list. |
 <!-- END_TF_DOCS -->

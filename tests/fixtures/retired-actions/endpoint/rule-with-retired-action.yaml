@@ -1,5 +1,5 @@
-# Fixture for the retired-action detection. Carries initiate_investigations, which Microsoft removes
-# from the Graph security API on 2026-10-01 with the retirement of standalone AIR, so this rule must
+# Fixture for the retired-action detection. Carries initiate_investigations, which Microsoft is
+# removing from the Graph security API with the retirement of standalone AIR, so this rule must
 # appear in rules_using_retired_actions (and therefore in the checks.tf warning). Keep it until the
 # module drops the key entirely; at that point this fixture and its run block go with it.
 display_name: Fixture rule carrying a retired investigation action

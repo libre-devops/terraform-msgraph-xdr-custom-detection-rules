@@ -29,9 +29,9 @@ DESC
 
 variable "api_version" {
   description = <<DESC
-Microsoft Graph API version used for every detection rule call. Custom detection rules are
-currently beta only, so the default is beta; flip to v1.0 when Microsoft promotes the API. Never
-hardcoded so consumers are not pinned to this module's release cadence.
+Microsoft Graph API version used for every detection rule call. v1.0 stores every setting the module
+sends, but does not return the newer ones (the look-back, event and alert grouping, the newer entity
+kinds and columns), so only beta shows a change made to one of those outside Terraform.
 DESC
   type        = string
   default     = "beta"

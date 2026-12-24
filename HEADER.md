@@ -136,7 +136,10 @@ caveats, ready to copy from.
 `Export-LdoCustomDetectionRule -OutDir ./custom-detections` turns every hand made rule in the
 tenant into these YAML files (server ids kept so plans line up; legacy shapes converted best
 endeavours with TODO comments), then after a plan,
-`Invoke-LdoTerraformGraphImportFromPlan -PlanJson ./plan.json` imports them all into state.
+`Invoke-LdoTerraformGraphImportFromPlan -PlanJson ./plan.json` imports them all into state. The
+export does not write `lookback`, event and alert grouping, the workspace or the newer entity columns
+yet: add them to the files of rules that use them, or the first apply
+[sets them back to the defaults](#taking-a-setting-out-of-a-rule-clears-it).
 
 ## Every field checked, every error named
 
@@ -288,12 +291,14 @@ metadata:
 
 ## Built on the current API shape
 
-Microsoft is removing the legacy detection rule properties on **2026-10-01** (`isEnabled`,
-`detectorId`, `lastRunDetails`, `alertTemplate.category`, `mitreTechniques`, `impactedAssets`,
-`responseActions`). This module never used them: it builds on `status`, `tactics` with nested
-techniques, `entityMappings`, and `automatedActions` from day one. Custom detection rules are beta
-only today, so `api_version` defaults to `beta`; it is a plain variable, so flip it to `v1.0` the
-day Microsoft promotes the API, without waiting for a module release.
+The module uses none of the legacy detection rule properties whose removal Microsoft announced for
+1 October 2026 (`isEnabled`, `detectorId`, `lastRunDetails`, `alertTemplate.category`,
+`mitreTechniques`, `impactedAssets`, `responseActions`): it builds on `status`, `tactics` with nested
+techniques, `entityMappings` and `automatedActions`.
+
+`api_version` defaults to `beta`. `v1.0` stores every setting too, but leaves the newer ones out of
+its answers: `lookback`, event and alert grouping, and the newer entity kinds and columns. With
+`v1.0`, a change made to one of those in the portal does not show in a plan.
 
 ## Live API reality, encoded
 

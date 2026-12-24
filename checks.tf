@@ -26,24 +26,24 @@ check "rules_declare_mitre" {
   }
 }
 
-# Advisory only: Microsoft removes the two investigation response actions from the Graph security
-# API on 1 OCTOBER 2026, as part of retiring standalone AIR (announced in MC1411577, effective
+# Advisory only: Microsoft announced the removal of the two investigation response actions from the
+# Graph security API for 1 October 2026, as part of retiring standalone AIR (MC1411577, effective
 # 1 September 2026: AIR no longer runs as a separate investigation experience and standalone AIR
 # investigation completion and auto-closure events no longer occur).
 #
-#   initiateInvestigations          removed 2026-10-01  ->  use run_antivirus_scans, or automatedAction
-#   collectInvestigationPackages    removed 2026-10-01  ->  on detectionAction
+#   initiateInvestigations          ->  use run_antivirus_scans, or automatedAction
+#   collectInvestigationPackages    ->  on detectionAction
 #
-# Warning rather than failing, because both still work up to that date and this module must not break
-# a config that is currently valid. After it, the Graph create rejects them and this warning becomes
-# the explanation for an otherwise opaque service error. run_antivirus_scans takes the same
+# Warning rather than failing, because Graph still took both on 24 December 2026 and this module must
+# not break a config that is currently valid. Once Graph refuses them, this warning becomes the
+# explanation for an otherwise opaque service error. run_antivirus_scans takes the same
 # device_id_column shape, so a rule that used initiate_investigations for on-demand triage moves
 # across with a key rename; there is no like-for-like replacement for the investigation package.
 check "retired_investigation_actions" {
   assert {
     # Muted while schema violations exist: the guard already fails that plan with the real errors.
     condition     = length(local.schema_violations) > 0 || length(local.retired_action_rules) == 0
-    error_message = "These rules use an investigation response action Microsoft removes from the Graph security API on 2026-10-01 (initiate_investigations / collect_investigation_packages, retired with standalone AIR): ${join(", ", local.retired_action_rules)}. Move initiate_investigations to run_antivirus_scans (same device_id_column shape); the investigation package has no like-for-like replacement."
+    error_message = "These rules use an investigation response action whose removal from the Graph security API Microsoft announced for 2026-10-01 (initiate_investigations / collect_investigation_packages, retired with standalone AIR): ${join(", ", local.retired_action_rules)}. Move initiate_investigations to run_antivirus_scans (same device_id_column shape); the investigation package has no like-for-like replacement."
   }
 }
 

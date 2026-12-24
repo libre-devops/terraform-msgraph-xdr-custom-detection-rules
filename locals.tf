@@ -8,7 +8,7 @@
 # The module builds on the current schema only: status (not the deprecated isEnabled), tactics with
 # nested techniques (not the deprecated category/mitreTechniques), entityMappings (not the
 # deprecated impactedAssets) and automatedActions (not the deprecated responseActions). The
-# deprecated forms are removed from the API on 2026-10-01.
+# removal of the deprecated forms from the API was announced for 2026-10-01.
 # -------------------------------------------------------------------------------------------------
 
 locals {
@@ -147,13 +147,13 @@ locals {
   # Automated response actions and their attributes (automatedActionSet in $metadata). Every action
   # here acts on real assets when the rule fires, which is why allow_automated_actions gates them.
   #
-  # RETIRING 2026-10-01: collect_investigation_packages and initiate_investigations. Microsoft removes
-  # collectInvestigationPackageResponseAction and initiateInvestigationResponseAction from the Graph
-  # security API on that date, following the retirement of standalone AIR on 2026-09-01 (MC1411577).
-  # They are kept here until then so a currently valid config keeps working; checks.tf warns on any
-  # rule that uses one. Migration: initiate_investigations -> run_antivirus_scans (identical
-  # device_id_column shape); the investigation package has no like-for-like successor, and Microsoft
-  # points at automatedAction on detectionAction.
+  # RETIRING: collect_investigation_packages and initiate_investigations. Microsoft announced their
+  # removal from the Graph security API for 2026-10-01, following the retirement of standalone AIR on
+  # 2026-09-01 (MC1411577). Graph still took both on 2026-12-24, so they are kept here and a currently
+  # valid config keeps working; checks.tf warns on any rule that uses one. Migration:
+  # initiate_investigations -> run_antivirus_scans (identical device_id_column shape); the
+  # investigation package has no like-for-like successor, and Microsoft points at automatedAction on
+  # detectionAction.
   automated_action_keys = {
     allow_files                    = ["sha1_column", "sha256_column", "device_group_names"]
     block_files                    = ["sha1_column", "sha256_column", "device_group_names"]
@@ -192,9 +192,9 @@ locals {
     stop_and_quarantine_files      = "stopAndQuarantineFiles"
   }
 
-  # Rules using an action Microsoft removes on 2026-10-01 (see the RETIRING note above). Derived once
-  # so checks.tf and the rules_using_retired_actions output cannot drift apart, and so the module's
-  # own tests can assert the detection actually fires: an untested warning is one that never fires.
+  # Rules using an action Microsoft is removing (see the RETIRING note above). Derived once so
+  # checks.tf and the rules_using_retired_actions output cannot drift apart, and so the module's own
+  # tests can assert the detection actually fires: an untested warning is one that never fires.
   retired_actions = ["collect_investigation_packages", "initiate_investigations"]
   retired_action_rules = sort([
     for k, r in local.rules : r.file
