@@ -231,10 +231,10 @@ DESC
 
 variable "retry_error_message_regex" {
   description = <<DESC
-Regular expressions the provider retries on when a Graph call fails, applied to the detection rule
-resource and the validation actions. Transient service noise is retried by default; the provider
-retries matching errors with backoff until the operation timeout bounds it (the provider exposes no
-retry count knob, so the timeout is the ceiling). Set null to disable retries.
+Regular expressions for errors from Graph to retry on, for the rules and the query checks. Each is
+looked for in the status, the error code and the message of an answer that failed. The provider tries
+again until the operation's timeout. It always does so for 408, 429 and 5xx, and null or an empty list
+leaves it at those.
 DESC
   type        = list(string)
   default     = ["(?i)too many requests", "(?i)service unavailable", "(?i)internal server error", "(?i)timeout", "(?i)temporarily unavailable"]

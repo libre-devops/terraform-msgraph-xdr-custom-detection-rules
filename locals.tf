@@ -943,3 +943,16 @@ locals {
     ) if r.valid
   }
 }
+
+# ---- retries -------------------------------------------------------------------------------------
+locals {
+  # The provider looks for these in every answer from Graph, one that worked included, and that answer
+  # holds the rule: one that looks for "timeout" would be created twice. So each has to come after a
+  # status of 400 or more. One that names the RESPONSE itself is used as it is.
+  retry = length(coalesce(var.retry_error_message_regex, [])) == 0 ? null : {
+    error_message_regex = [
+      for expression in var.retry_error_message_regex :
+      strcontains(expression, "RESPONSE") ? expression : "(?s)RESPONSE [45][0-9]{2}: .*(?:${expression})"
+    ]
+  }
+}

@@ -34,7 +34,7 @@ resource "msgraph_resource_action" "validate_queries" {
     schema = "schema"
   }
 
-  retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
+  retry = local.retry
 
   depends_on = [terraform_data.schema_guard]
 }
@@ -60,7 +60,7 @@ resource "msgraph_resource" "detection_rules" {
     tactics        = "detectionAction.alertTemplate.tactics"
   }
 
-  retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
+  retry = local.retry
 
   # Rule deletion was observed hanging server side (live, via both the API and the portal), so the
   # delete timeout keeps a wedged delete loud and bounded instead of spinning.
